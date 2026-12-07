@@ -5,6 +5,7 @@ const express = require("express");
 const multer = require("multer");
 const { MongoClient, ObjectId, Binary } = require("mongodb");
 const { parseFile } = require("./lib/parse");
+const { chipScore } = require("./lib/chipsets");
 
 const {
   MONGODB_URI,
@@ -138,7 +139,8 @@ app.get("/api/phones", async (req, res, next) => {
       .toArray();
     const m = await meta.findOne({ _id: "lastUpload" });
     res.setHeader("Cache-Control", "public, max-age=60");
-    res.json({ updatedAt: m?.at || null, phones: list });
+    // درجة المعالج بتتحسب وقت العرض من جدول lib/chipsets.js، فتعديل الجدول يظهر من غير إعادة رفع
+    res.json({ updatedAt: m?.at || null, phones: list.map((p) => ({ ...p, cpuScore: chipScore(p.cpu) })) });
   } catch (e) { next(e); }
 });
 
@@ -207,8 +209,8 @@ app.get("/api/admin/template.csv", requireAdmin, (req, res) => {
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", 'attachment; filename="phones-template.csv"');
   res.send(
-    "﻿brand,name,price,ram,storage,5g,chinese,url,date\n" +
-    "samsung,Galaxy A17 5G,19850,8,256,1,0,https://mobilemasr.com/en/products/show/samsung-galaxy-a17-5g-ram-8-gb-256-gb-blue-new-sn002114,2026-12-06\n"
+    "﻿brand,name,price,ram,storage,cpu,camera,5g,chinese,url,date\n" +
+    "samsung,Galaxy A17 5G,19850,8,256,Exynos 1330,50,1,0,https://mobilemasr.com/en/products/show/samsung-galaxy-a17-5g-ram-8-gb-256-gb-blue-new-sn002114,2026-12-06\n"
   );
 });
 

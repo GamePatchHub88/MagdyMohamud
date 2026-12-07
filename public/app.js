@@ -8,8 +8,21 @@ const fmtDate = (s) => {
 const flt = { g5: false, nocn: true };
 let R = [];
 
-// الترتيب: رام (45%) + تخزين (35%) + 5G (20%)
-const score = (x) => Math.min(x.ram, 16) / 16 * 45 + Math.sqrt(Math.min(x.storage, 512) / 512) * 35 + (x.g5 ? 20 : 0);
+// الترتيب (من 100): المعالج 30 + الرام 25 + التخزين 20 + الكاميرا 15 + 5G 10.
+// لو المعالج أو الكاميرا مش متسجّلين لموبايل، بنحسب له من باقي المواصفات بس (من غير ما نخمّن رقم).
+const camScore = (mp) => Math.min(1, Math.max(0, Math.log(mp / 8) / Math.log(200 / 8)));
+function score(x) {
+  const parts = [
+    [25, Math.min(x.ram, 16) / 16],
+    [20, Math.sqrt(Math.min(x.storage, 512) / 512)],
+    [10, x.g5 ? 1 : 0],
+  ];
+  if (Number.isFinite(x.cpuScore)) parts.push([30, x.cpuScore / 100]);
+  if (Number.isFinite(x.camera)) parts.push([15, camScore(x.camera)]);
+  const max = parts.reduce((a, [w]) => a + w, 0);
+  return parts.reduce((a, [w, v]) => a + w * v, 0) / max * 100;
+}
+const cpuTier = (s) => (s >= 85 ? "فلاجشيب" : s >= 65 ? "قوي" : s >= 45 ? "متوسط" : s >= 25 ? "اقتصادي" : "أساسي");
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -31,7 +44,9 @@ function card(x, i, extra) {
   head.append(l, p);
 
   const dl = el("dl", "specs");
-  [["الرام", fmt(x.ram) + " جيجا"], ["التخزين", fmt(x.storage) + " جيجا"], ["الشبكة", x.g5 ? "5G" : "4G / غير محدد"]].forEach(([a, b]) => {
+  const cpuTxt = x.cpu ? (Number.isFinite(x.cpuScore) ? `${x.cpu} · ${cpuTier(x.cpuScore)}` : x.cpu) : "غير محدد";
+  const camTxt = Number.isFinite(x.camera) ? fmt(x.camera) + " ميجابكسل" : "غير محددة";
+  [["المعالج", cpuTxt], ["الرام", fmt(x.ram) + " جيجا"], ["التخزين", fmt(x.storage) + " جيجا"], ["الكاميرا الرئيسية", camTxt], ["الشبكة", x.g5 ? "5G" : "4G / غير محدد"]].forEach(([a, b]) => {
     const d = el("div");
     d.append(el("dt", "", a), el("dd", "", b));
     dl.appendChild(d);
@@ -45,7 +60,13 @@ function card(x, i, extra) {
   }
   if (x.priceDate) src.appendChild(el("span", "", "آخر تحديث للسعر: " + fmtDate(x.priceDate)));
   if (x.cn) src.appendChild(el("span", "badge warn", "نسخة صينية: ممكن ما تدعمش خدمات جوجل"));
-  li.append(head, dl, src);
+  const pts = Math.round(score(x));
+  const meter = el("div", "meter");
+  const bar = el("u"), fill = el("i");
+  fill.style.setProperty("--w", pts + "%");
+  bar.appendChild(fill);
+  meter.append(el("span", "", "التقييم " + pts + "/100"), bar);
+  li.append(head, dl, meter, src);
   return li;
 }
 

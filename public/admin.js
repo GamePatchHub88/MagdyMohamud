@@ -119,6 +119,8 @@ async function loadPhones() {
       [p.brand, p.name].forEach((t) => tr.appendChild(el("td", t)));
       tr.appendChild(el("td", fmt(p.price), "num"));
       tr.appendChild(el("td", `${fmt(p.ram)} / ${fmt(p.storage)}`, "num"));
+      tr.appendChild(el("td", p.cpu || "—"));
+      tr.appendChild(el("td", Number.isFinite(p.camera) ? fmt(p.camera) + " MP" : "—", "num"));
       tr.appendChild(el("td", p.g5 ? "نعم" : "—"));
       tr.appendChild(el("td", p.priceDate || "—", "num"));
       const td = el("td");

@@ -262,7 +262,7 @@ select:focus,input[type=search]:focus,input[type=number]:focus,input[type=text]:
 .steps p{margin:0;color:var(--muted);font-size:.95rem}
 
 /* طريقة الترتيب */
-.weights{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:18px}
+.weights{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:18px}
 .weight{background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:24px;display:flex;flex-direction:column;gap:6px}
 .weight .pct{font:900 2.8rem/1 var(--font-display);background:var(--grad-text);-webkit-background-clip:text;background-clip:text;color:transparent;font-variant-numeric:tabular-nums}
 .weight h3{font-size:1.05rem}

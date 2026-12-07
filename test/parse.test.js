@@ -1,6 +1,7 @@
 "use strict";
 const assert = require("assert");
-const { parseFile, parsePrice, parseGb } = require("../lib/parse");
+const { parseFile, parsePrice, parseGb, parseMp } = require("../lib/parse");
+const { chipScore } = require("../lib/chipsets");
 
 // أرقام عربية وفواصل آلاف
 assert.strictEqual(parsePrice("١٢٬٥٠٠ جنيه"), 12500);
@@ -63,5 +64,25 @@ const cases = {
   "Samsung  Galaxy   S26": "Samsung Galaxy S26",
 };
 for (const [from, to] of Object.entries(cases)) assert.strictEqual(prettyName(from), to, from);
+
+// المعالج والكاميرا
+assert.strictEqual(parseMp("50MP"), 50);
+assert.strictEqual(parseMp("٥٠ ميجا"), 50);
+assert.strictEqual(parseMp("50+8+2"), 50);
+assert.ok(Number.isNaN(parseMp("")));
+assert.ok(Number.isNaN(parseMp("1000")));
+assert.ok(chipScore("Snapdragon 8 Elite") > chipScore("Snapdragon 8 Gen 3"));
+assert.ok(chipScore("Dimensity 9400") > chipScore("Dimensity 7300"));
+assert.ok(chipScore("Qualcomm Snapdragon 8s Gen 3") === 80);
+assert.ok(chipScore("Helio G99") > chipScore("Helio G36"));
+assert.strictEqual(chipScore("Apple A18 Pro"), 95);
+assert.strictEqual(chipScore("معالج غير معروف"), null);
+assert.strictEqual(chipScore(""), null);
+
+const withSpecs = "brand,name,price,ram,storage,cpu,camera\nsamsung,A17,19850,8,256,Exynos 1330,50MP\nxiaomi,Redmi X,9000,4,128,,\n";
+const c = parseFile(Buffer.from(withSpecs), "p.csv", "2026-12-07");
+assert.strictEqual(c.rows[0].cpu, "Exynos 1330");
+assert.strictEqual(c.rows[0].camera, 50);
+assert.ok(!("cpu" in c.rows[1]) && !("camera" in c.rows[1])); // فاضيين: مش بيتخزّنوا، فمايمسحوش بيانات قديمة
 
 console.log("كل الاختبارات نجحت");
