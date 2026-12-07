@@ -408,3 +408,10 @@ td.num{font-variant-numeric:tabular-nums}
   .js .reveal{opacity:1!important;transform:none!important}
   .screen img{opacity:1}
 }
+/* تعديل موبايل في لوحة المدير */
+.edit-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.edit-grid .wide{grid-column:1/-1}
+.edit-flags{display:flex;gap:22px;align-items:center;flex-wrap:wrap}
+.edit-prev{width:64px;height:64px;object-fit:contain;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+.row-actions{display:flex;gap:8px;flex-wrap:wrap}
+tr.is-editing td{background:var(--surface-2)}

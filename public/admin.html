@@ -121,8 +121,36 @@
       </div>
     </section>
 
+    <section class="admin-panel" id="editBox" hidden>
+      <div class="top-bar"><h2>تعديل موبايل</h2><span class="summary" id="editTitle"></span></div>
+      <p class="lead">عدّل أي بيان واضغط «حفظ». التغيير بيظهر للزوار خلال دقيقة تقريبًا. لو غيّرت السعر، تاريخ السعر بيتحدّث لليوم تلقائيًا.</p>
+      <div class="edit-grid">
+        <div class="field"><label for="fBrand">الشركة</label><input id="fBrand" type="text" maxlength="40" autocomplete="off"></div>
+        <div class="field"><label for="fName">اسم الموبايل</label><input id="fName" type="text" dir="ltr" maxlength="120" autocomplete="off"></div>
+        <div class="field"><label for="fPrice">السعر (جنيه)</label><input id="fPrice" type="number" inputmode="numeric" min="500" max="1000000" step="1"></div>
+        <div class="field"><label for="fDate">تاريخ السعر</label><input id="fDate" type="text" dir="ltr" placeholder="2026-12-07" maxlength="10" autocomplete="off"></div>
+        <div class="field"><label for="fRam">الرام (جيجا)</label><input id="fRam" type="number" inputmode="decimal" min="1" max="64" step="any"></div>
+        <div class="field"><label for="fStorage">التخزين (جيجا)</label><input id="fStorage" type="number" inputmode="decimal" min="1" max="4096" step="any"></div>
+        <div class="field"><label for="fCpu">المعالج</label><input id="fCpu" type="text" dir="ltr" maxlength="60" placeholder="Snapdragon 7s Gen 4" autocomplete="off"></div>
+        <div class="field"><label for="fCamera">الكاميرا الرئيسية (ميجابكسل)</label><input id="fCamera" type="number" inputmode="decimal" min="2" max="300" step="any"></div>
+        <div class="field wide"><label for="fUrl">رابط الموبايل (https)</label><input id="fUrl" type="text" dir="ltr" inputmode="url" maxlength="500" autocomplete="off"></div>
+        <div class="field wide"><label for="fImage">رابط الصورة (https)</label><input id="fImage" type="text" dir="ltr" inputmode="url" maxlength="500" autocomplete="off"></div>
+      </div>
+      <div class="edit-flags">
+        <label class="radio"><input type="checkbox" id="fG5"><span>يدعم 5G</span></label>
+        <label class="radio"><input type="checkbox" id="fCn"><span>نسخة صينية</span></label>
+        <img class="edit-prev" id="fImgPrev" alt="" hidden>
+      </div>
+      <div class="btns">
+        <button class="btn" id="editSave" type="button">حفظ التعديل</button>
+        <button class="btn ghost" id="editCancel" type="button">إلغاء</button>
+      </div>
+      <div class="msg" id="editMsg" hidden></div>
+    </section>
+
     <section class="admin-panel">
       <div class="top-bar"><h2>الموبايلات الحالية</h2><span class="summary" id="count"></span></div>
+      <div class="field"><label for="q">ابحث عن موبايل (الاسم أو الشركة أو المعالج)</label><input id="q" type="search" autocomplete="off" placeholder="مثال: Redmi Note 15"></div>
       <div class="tablebox">
         <table>
           <thead><tr><th>الشركة</th><th>الموبايل</th><th>السعر</th><th>رام/تخزين</th><th>المعالج</th><th>الكاميرا</th><th>5G</th><th>تحديث السعر</th><th></th></tr></thead>

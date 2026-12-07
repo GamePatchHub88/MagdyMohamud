@@ -6,6 +6,7 @@ const multer = require("multer");
 const { MongoClient, ObjectId, Binary } = require("mongodb");
 const { parseFile } = require("./lib/parse");
 const { chipScore } = require("./lib/chipsets");
+const { validatePhoneEdit } = require("./lib/phoneEdit");
 
 const {
   MONGODB_URI,
@@ -194,6 +195,28 @@ app.get("/api/admin/phones", requireAdmin, async (req, res, next) => {
     const list = await phones.find({}).sort({ brand: 1, price: 1 }).limit(2000).toArray();
     const m = await meta.findOne({ _id: "lastUpload" });
     res.json({ last: m || null, phones: list.map((d) => ({ id: String(d._id), ...d, _id: undefined, key: undefined, uploadId: undefined })) });
+  } catch (e) { next(e); }
+});
+
+// تعديل بيانات موبايل واحد (السعر، المواصفات، الرابط، الصورة...)
+app.put("/api/admin/phones/:id", requireAdmin, async (req, res, next) => {
+  try {
+    if (!ObjectId.isValid(req.params.id)) return res.status(400).json({ error: "معرّف غير صالح" });
+    const _id = new ObjectId(req.params.id);
+    const cur = await phones.findOne({ _id });
+    if (!cur) return res.status(404).json({ error: "الموبايل مش موجود (يمكن اتحذف)" });
+    const today = new Date().toISOString().slice(0, 10);
+    const r = validatePhoneEdit(req.body || {}, cur, today, brandAr);
+    if (r.error) return res.status(400).json({ error: r.error });
+    const clash = r.set.key !== cur.key && (await phones.findOne({ key: r.set.key, _id: { $ne: _id } }, { projection: { _id: 1 } }));
+    const dup = { error: "فيه موبايل تاني بنفس الشركة والاسم والرام والتخزين. عدّل ده أو احذف التاني." };
+    if (clash) return res.status(409).json(dup);
+    const update = { $set: { ...r.set, updatedAt: new Date() } };
+    if (Object.keys(r.unset).length) update.$unset = r.unset;
+    try { await phones.updateOne({ _id }, update); }
+    catch (e) { if (e && e.code === 11000) return res.status(409).json(dup); throw e; }
+    const d = await phones.findOne({ _id });
+    res.json({ ok: true, phone: { id: String(d._id), ...d, _id: undefined, key: undefined, uploadId: undefined } });
   } catch (e) { next(e); }
 });
 
