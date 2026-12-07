@@ -1,13 +1,14 @@
 "use strict";
-// الثيم الداكن هو الافتراضي (زي MH Company). الزر بيبدّل للفاتح، واختيار الزائر بيتحفظ.
+// الثيم الداكن هو الافتراضي. الزر بيبدّل للفاتح، واختيار الزائر بيتحفظ.
 // بيتحمّل في <head> قبل الرسم عشان ما يحصلش وميض. لوحة المدير بتستخدم نفس الملف.
 (function () {
   var KEY = "mf-theme";
   var root = document.documentElement;
+  root.classList.add("js"); // بيفعّل حركات الظهور عند التمرير (من غير JS الصفحة تفضل ظاهرة)
   function apply(t) {
     root.setAttribute("data-theme", t);
     var m = document.querySelector('meta[name="theme-color"]');
-    if (m) m.setAttribute("content", t === "dark" ? "#101218" : "#f6f7f9");
+    if (m) m.setAttribute("content", t === "dark" ? "#0a0c14" : "#f4f5fb");
     var b = document.getElementById("themeBtn");
     if (b) b.setAttribute("aria-pressed", t === "dark" ? "true" : "false");
   }

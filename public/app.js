@@ -7,6 +7,16 @@ const fmtDate = (s) => {
 };
 const flt = { g5: false, nocn: true };
 let R = [];
+const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// صورة الهاتف في الهيرو بتتجلب من الإنترنت. لو الرابط الأول فشل بنجرّب اللي بعده،
+// ولو كلهم فشلوا بتظهر خلفية متدرّجة بدل الصورة.
+// لتغيير الصورة: حط أي رابط https هنا، واتأكد إن الدومين مسموح في img-src داخل server.js
+// (المسموح حاليًا: picsum.photos و images.unsplash.com).
+const PHONE_IMAGES = [
+  "https://picsum.photos/seed/bsaarak-aurora/720/1480",
+  "https://picsum.photos/seed/bsaarak-city/720/1480",
+];
 
 // الترتيب (من 100): المعالج 30 + الرام 25 + التخزين 20 + الكاميرا 15 + 5G 10.
 // لو المعالج أو الكاميرا مش متسجّلين لموبايل، بنحسب له من باقي المواصفات بس (من غير ما نخمّن رقم).
@@ -31,8 +41,9 @@ function el(tag, cls, text) {
   return e;
 }
 
-function card(x, i, extra) {
-  const li = el("li", "card" + (i === 0 && !extra ? " top" : ""));
+function card(x, i, extra, animate) {
+  const li = el("li", "card" + (i === 0 && !extra ? " top" : "") + (animate ? " enter" : ""));
+  li.style.setProperty("--i", Math.min(i, 9));
   const head = el("div", "head");
   const l = el("div");
   const h = el("h2", "name", x.name);
@@ -76,7 +87,63 @@ function updateFloat(budget, count) {
   $("flCount").textContent = count ? fmt(count) + " موبايل" : "لا يوجد";
 }
 
-// اسم وصورة صاحب الموقع (بيتغيروا من لوحة المدير)
+// عدّاد متحرك للأرقام
+function countUp(node, to) {
+  if (!node) return;
+  if (reduceMotion || !Number.isFinite(to)) { node.textContent = fmt(to); return; }
+  const t0 = performance.now(), dur = 1000;
+  const tick = (now) => {
+    const k = Math.min(1, (now - t0) / dur);
+    node.textContent = fmt(Math.round(to * (1 - Math.pow(1 - k, 3))));
+    if (k < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+// صورة الهاتف من الإنترنت مع بدائل
+function loadPhoneImage() {
+  const img = $("phoneImg");
+  if (!img) return;
+  const screen = img.parentElement;
+  let i = 0;
+  screen.classList.add("loading");
+  img.referrerPolicy = "no-referrer";
+  img.decoding = "async";
+  img.addEventListener("load", () => {
+    screen.classList.remove("loading");
+    requestAnimationFrame(() => img.classList.add("on"));
+  });
+  img.addEventListener("error", () => {
+    if (i < PHONE_IMAGES.length) img.src = PHONE_IMAGES[i++];
+    else { screen.classList.remove("loading"); screen.classList.add("fallback"); }
+  });
+  img.src = PHONE_IMAGES[i++];
+}
+
+// ساعة وتاريخ شاشة القفل على الهاتف
+function tickLock() {
+  const d = new Date();
+  const t = $("lkTime"), dt = $("lkDate");
+  if (t) t.textContent = d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
+  if (dt) dt.textContent = d.toLocaleDateString("ar-EG-u-nu-latn", { weekday: "long", day: "numeric", month: "long" });
+}
+
+// ظهور العناصر تدريجيًا عند التمرير
+function initReveal() {
+  if (!("IntersectionObserver" in window) || reduceMotion) return;
+  const els = document.querySelectorAll(".sec-head,.panel,.stats-in > div,.feat,.steps li,.weight,.faq details,.owner-card,.cta-in,.fbrand,.fcol");
+  const io = new IntersectionObserver((entries) => entries.forEach((en) => {
+    if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
+  }), { threshold: 0.12, rootMargin: "0px 0px -6% 0px" });
+  els.forEach((e) => {
+    const idx = e.parentElement ? [...e.parentElement.children].indexOf(e) : 0;
+    e.classList.add("reveal");
+    e.style.setProperty("--d", Math.min(idx, 6) * 70 + "ms");
+    io.observe(e);
+  });
+}
+
+// اسم وصورة صاحب الموقع (بيتغيروا من لوحة المدير) — في قسم صاحب الموقع والفوتر
 async function loadOwner() {
   try {
     const res = await fetch("/api/site");
@@ -84,11 +151,11 @@ async function loadOwner() {
     const o = await res.json();
     document.querySelectorAll(".ownerName").forEach((n) => { n.textContent = o.name; });
     const init = [...o.name][0] || "م";
-    $("ownerInit").textContent = init; $("footInit").textContent = init; $("secInit").textContent = init;
+    $("footInit").textContent = init; $("secInit").textContent = init;
     if (o.bio !== undefined) $("ownerBio").textContent = o.bio;
     if (o.hasPhoto) {
       const src = "/api/owner-photo?v=" + o.photoV;
-      [["ownerImg", "ownerInit"], ["footImg", "footInit"], ["secImg", "secInit"]].forEach(([i, f]) => {
+      [["footImg", "footInit"], ["secImg", "secInit"]].forEach(([i]) => {
         const img = $(i);
         img.alt = o.name; img.src = src; img.hidden = false;
         img.addEventListener("error", () => { img.hidden = true; }, { once: true });
@@ -97,7 +164,8 @@ async function loadOwner() {
   } catch { /* نسيب الاسم الافتراضي */ }
 }
 
-function render() {
+// animate: كروت النتائج تدخل بحركة (بنوقفها أثناء سحب الميزانية عشان ما يحصلش وميض)
+function render(animate) {
   const budget = Math.max(0, Number($("budget").value) || 0);
   const floor = budget * Number($("min").value);
   const brand = $("brand").value;
@@ -113,10 +181,10 @@ function render() {
   const ol = $("results");
   ol.replaceChildren();
   if (!list.length) ol.appendChild(el("li", "empty", "مفيش موبايلات جديدة في الحدود دي. جرّب ترفع الميزانية، أو تختار \"أي سعر أقل\"، أو تشيل الفلاتر."));
-  list.forEach((x, i) => ol.appendChild(card(x, i, false)));
+  list.forEach((x, i) => ol.appendChild(card(x, i, false, animate)));
   if (showStretch) {
     ol.appendChild(el("li", "summary", "لو تقدر تزود شوية، ده أحسن بفرق بسيط في السعر:"));
-    ol.appendChild(card(stretch, 0, true));
+    ol.appendChild(card(stretch, 0, true, animate));
   }
 }
 
@@ -127,9 +195,9 @@ async function load() {
     const data = await res.json();
     R = data.phones;
     if (R.length) {
-      $("stPhones").textContent = fmt(R.length);
-      $("stBrands").textContent = fmt(new Set(R.map((x) => x.brand)).size);
-      $("stMin").textContent = fmt(Math.min(...R.map((x) => x.price)));
+      countUp($("stPhones"), R.length);
+      countUp($("stBrands"), new Set(R.map((x) => x.brand)).size);
+      countUp($("stMin"), Math.min(...R.map((x) => x.price)));
       $("stUpd").textContent = data.updatedAt ? fmtDate(data.updatedAt) : "—";
     }
     [...new Set(R.map((x) => x.brand))].sort((a, b) => a.localeCompare(b, "ar")).forEach((b) => {
@@ -139,26 +207,30 @@ async function load() {
       (data.updatedAt ? "آخر رفع للأسعار: " + fmtDate(data.updatedAt) + ". " : "") +
       "الأسعار لموبايلات جديدة وتقريبية، وبتتغير باستمرار، فتأكد من السعر الحالي من رابط المصدر قبل الشراء.";
     if (!R.length) { $("summary").textContent = "لسه مفيش أسعار مرفوعة. ارفع ملف الأسعار من لوحة المدير."; updateFloat(Number($("budget").value) || 0, 0); }
-    else render();
+    else render(true);
   } catch {
     $("summary").textContent = "تعذّر تحميل الأسعار. حاول تاني بعد شوية.";
     updateFloat(Number($("budget").value) || 0, 0);
   }
 }
 
-$("budget").addEventListener("input", (e) => { $("slider").value = e.target.value; render(); });
-$("slider").addEventListener("input", (e) => { $("budget").value = e.target.value; render(); });
-$("brand").addEventListener("change", render);
-$("min").addEventListener("change", render);
+$("budget").addEventListener("input", (e) => { $("slider").value = e.target.value; render(false); });
+$("slider").addEventListener("input", (e) => { $("budget").value = e.target.value; render(false); });
+$("brand").addEventListener("change", () => render(true));
+$("min").addEventListener("change", () => render(true));
 $("flt").addEventListener("click", (e) => {
   const b = e.target.closest(".chip");
   if (!b) return;
   const k = b.dataset.k;
   flt[k] = !flt[k];
   b.setAttribute("aria-pressed", flt[k]);
-  render();
+  render(true);
 });
 const yr = $("year");
 if (yr) yr.textContent = new Date().getFullYear();
+loadPhoneImage();
+tickLock();
+setInterval(tickLock, 30000);
+initReveal();
 load();
 loadOwner();
