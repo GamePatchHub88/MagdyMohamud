@@ -158,5 +158,7 @@ $("flt").addEventListener("click", (e) => {
   b.setAttribute("aria-pressed", flt[k]);
   render();
 });
+const yr = $("year");
+if (yr) yr.textContent = new Date().getFullYear();
 load();
 loadOwner();

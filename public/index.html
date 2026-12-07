@@ -20,8 +20,8 @@
 <header class="nav">
   <div class="container nav-in">
     <a class="logo" href="/" aria-label="أفضل موبايل بسعرك">
-      <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="9" y="3" width="14" height="26" rx="4" stroke="currentColor" stroke-width="2"/><path d="M13.5 7h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 20l2.5 2.5L20 17" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      بسعرك
+      <span class="logo-mark"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="9" y="3" width="14" height="26" rx="4" stroke="currentColor" stroke-width="2.4"/><path d="M13.5 7h5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M13 20l2.5 2.5L20 17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span>بسعرك</span>
     </a>
     <nav class="nav-links" aria-label="التنقل">
       <a href="#search">البحث</a>
@@ -73,12 +73,12 @@
   </section>
 
   <section class="stats-strip" aria-label="إحصائيات">
-    <div class="container stats-in">
+    <div class="container"><div class="stats-in">
       <div><b id="stPhones">—</b><span>موبايل في القاعدة</span></div>
       <div><b id="stBrands">—</b><span>شركة</span></div>
       <div><b id="stMin">—</b><span>أرخص سعر (جنيه)</span></div>
       <div><b id="stUpd">—</b><span>آخر تحديث</span></div>
-    </div>
+    </div></div>
   </section>
 
   <section class="block" id="search">
@@ -122,15 +122,15 @@
     <div class="container">
       <div class="sec-head"><h2>ليه «بسعرك»؟</h2><p>موقع بسيط وسريع هدفه إنك تاخد قرار الشراء بثقة.</p></div>
       <div class="feats">
-        <div class="feat"><i>١</i><h3>أسعار حقيقية</h3><p>أسعار موبايلات جديدة من السوق المصري، ومعاها رابط المصدر.</p></div>
-        <div class="feat"><i>٢</i><h3>ترتيب واضح</h3><p>بنقارن بين الموبايلات بالمعالج والرام والتخزين والكاميرا و5G، وبنقولك الأفضل في ميزانيتك.</p></div>
-        <div class="feat"><i>٣</i><h3>بدون نسخ مضلّلة</h3><p>بنستبعد النسخ الصينية تلقائيًا، وتقدر تظهرها لو عايز.</p></div>
-        <div class="feat"><i>٤</i><h3>بتتحدّث باستمرار</h3><p>تاريخ آخر تحديث ظاهر على كل موبايل عشان تعرف السعر قديم ولا جديد.</p></div>
+        <div class="feat"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/></svg></i><h3>أسعار حقيقية</h3><p>أسعار موبايلات جديدة من السوق المصري، ومعاها رابط المصدر.</p></div>
+        <div class="feat"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg></i><h3>ترتيب واضح</h3><p>بنقارن بين الموبايلات بالمعالج والرام والتخزين والكاميرا و5G، وبنقولك الأفضل في ميزانيتك.</p></div>
+        <div class="feat"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5L16 9.5"/></svg></i><h3>بدون نسخ مضلّلة</h3><p>بنستبعد النسخ الصينية تلقائيًا، وتقدر تظهرها لو عايز.</p></div>
+        <div class="feat"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></i><h3>بتتحدّث باستمرار</h3><p>تاريخ آخر تحديث ظاهر على كل موبايل عشان تعرف السعر قديم ولا جديد.</p></div>
       </div>
     </div>
   </section>
 
-  <section class="block steps-sec" id="steps">
+  <section class="block band" id="steps">
     <div class="container">
       <div class="sec-head"><h2>تختار موبايلك في 3 خطوات</h2></div>
       <ol class="steps">
@@ -188,15 +188,43 @@
   <section class="cta">
     <div class="container cta-in">
       <h2>جاهز تعرف أفضل موبايل في ميزانيتك؟</h2>
-      <a class="btn light" href="#search">ابدأ البحث</a>
+      <a class="btn" href="#search">ابدأ البحث</a>
     </div>
   </section>
 </main>
 
 <footer class="footer">
-  <div class="container foot-in">
-    <div class="owner-line"><span class="avatar" id="footAvatar"><span id="footInit">م</span><img id="footImg" alt="" hidden></span><span>موقع <span class="ownerName">مجدي محمود مجدي</span></span></div>
-    <p class="note" id="note"></p>
+  <div class="container">
+    <div class="fgrid">
+      <div class="fbrand">
+        <a class="logo" href="#top" aria-label="العودة لأعلى الصفحة">
+          <span class="logo-mark"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="9" y="3" width="14" height="26" rx="4" stroke="currentColor" stroke-width="2.4"/><path d="M13.5 7h5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M13 20l2.5 2.5L20 17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <span>بسعرك</span>
+        </a>
+        <p>موقع بسيط بيرتّب لك الموبايلات الجديدة في السوق المصري حسب ميزانيتك، ومعاها رابط المصدر وتاريخ تحديث السعر.</p>
+        <div class="owner-line"><span class="avatar" id="footAvatar"><span id="footInit">م</span><img id="footImg" alt="" hidden></span><span>موقع <span class="ownerName">مجدي محمود مجدي</span></span></div>
+      </div>
+      <nav class="fcol" aria-label="روابط الموقع">
+        <h4>الموقع</h4>
+        <ul>
+          <li><a href="#search">البحث بالميزانية</a></li>
+          <li><a href="#why">المميزات</a></li>
+          <li><a href="#steps">خطوات الاختيار</a></li>
+        </ul>
+      </nav>
+      <nav class="fcol" aria-label="تعرّف أكتر">
+        <h4>تعرّف أكتر</h4>
+        <ul>
+          <li><a href="#how">كيف نرتّب النتائج</a></li>
+          <li><a href="#faq">أسئلة شائعة</a></li>
+          <li><a href="#owner">صاحب الموقع</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div class="fbar">
+      <p class="note" id="note"></p>
+      <span class="copy">© <span id="year"></span> <span class="ownerName">مجدي محمود مجدي</span></span>
+    </div>
   </div>
 </footer>
 
