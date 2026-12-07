@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0c14">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="اكتب ميزانيتك بالجنيه المصري وشوف أفضل الموبايلات الجديدة في السوق المصري، بأسعار حقيقية ورابط مصدر لكل موبايل.">
+<title>أفضل موبايل بسعرك | مجدي محمود مجدي</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;700&display=swap">
+<link rel="stylesheet" href="/style.css">
+<script src="/theme.js"></script>
+</head>
+<body>
+
+<header class="nav">
+  <div class="container nav-in">
+    <a class="logo" href="/" aria-label="أفضل موبايل بسعرك">
+      <span class="logo-mark"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="9" y="3" width="14" height="26" rx="4" stroke="currentColor" stroke-width="2.4"/><path d="M13.5 7h5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M13 20l2.5 2.5L20 17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span>بسعرك</span>
+    </a>
+    <nav class="nav-links" aria-label="التنقل">
+      <a href="#search">البحث</a>
+      <a href="#why">المميزات</a>
+      <a href="#how">كيف نرتّب</a>
+      <a href="#owner">صاحب الموقع</a>
+      <a href="#faq">الأسئلة</a>
+    </nav>
+    <div class="nav-end">
+      <button class="icon-btn" id="themeBtn" type="button" aria-label="تبديل الثيم">
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+      <a class="btn small" href="#search">ابدأ البحث</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="container hero-in">
+      <div>
+        <span class="eyebrow"><i></i> أسعار السوق المصري بالجنيه</span>
+        <h1>أفضل موبايل في <em>ميزانيتك</em></h1>
+        <p class="sub">اكتب المبلغ اللي تقدر تدفعه، وهنرتّب لك الموبايلات الجديدة من الأفضل للأقل، مع رابط المصدر وتاريخ تحديث السعر على كل موبايل.</p>
+        <div class="btns">
+          <a class="btn" href="#search">ابدأ البحث</a>
+          <a class="btn ghost" href="#how">كيف نرتّب النتائج</a>
+        </div>
+        <ul class="checks">
+          <li>أسعار الموبايلات الجديدة من السوق المصري</li>
+          <li>رابط المصدر وتاريخ آخر تحديث على كل موبايل</li>
+          <li>فلتر 5G واستبعاد النسخ الصينية</li>
+        </ul>
+      </div>
+      <div class="visual">
+        <i class="orb o1" aria-hidden="true"></i><i class="orb o2" aria-hidden="true"></i>
+        <div class="fl a"><small>ميزانيتك</small><b id="flBudget">20,000 جنيه</b></div>
+        <div class="phone" role="img" aria-label="صورة صاحب الموقع على شاشة هاتف">
+          <i class="notch"></i>
+          <div class="screen">
+            <span class="ph" id="ownerInit">م</span>
+            <img id="ownerImg" alt="" hidden>
+            <div class="cap"><b class="ownerName">مجدي محمود مجدي</b><span>صاحب الموقع</span></div>
+          </div>
+        </div>
+        <div class="fl b"><small>موبايلات مناسبة</small><b id="flCount">—</b></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="stats-strip" aria-label="إحصائيات">
+    <div class="container"><div class="stats-in">
+      <div><b id="stPhones">—</b><span>موبايل في القاعدة</span></div>
+      <div><b id="stBrands">—</b><span>شركة</span></div>
+      <div><b id="stMin">—</b><span>أرخص سعر (جنيه)</span></div>
+      <div><b id="stUpd">—</b><span>آخر تحديث</span></div>
+    </div></div>
+  </section>
+
+  <section class="block" id="search">
+    <div class="container">
+      <div class="sec-head">
+        <h2>دوّر بميزانيتك</h2>
+        <p>غيّر المبلغ أو الفلاتر والنتائج بتتحدّث فورًا.</p>
+      </div>
+
+      <div class="panel" aria-label="البحث">
+        <div class="field">
+          <label for="budget">ميزانيتك القصوى</label>
+          <div class="money"><input id="budget" type="number" inputmode="numeric" min="5000" max="150000" step="500" value="20000"><span>جنيه</span></div>
+          <input id="slider" type="range" min="5000" max="150000" step="500" value="20000" aria-label="اختر الميزانية بالسحب">
+        </div>
+        <div class="field">
+          <span class="lbl">فلاتر</span>
+          <div class="chips" id="flt">
+            <button class="chip" data-k="g5" type="button" aria-pressed="false">5G فقط</button>
+            <button class="chip" data-k="nocn" type="button" aria-pressed="true">استبعاد النسخ الصينية</button>
+          </div>
+          <div class="row">
+            <div class="field"><label for="brand">الشركة</label><select id="brand"><option value="">كل الشركات</option></select></div>
+            <div class="field"><label for="min">أقل سعر يظهر</label>
+              <select id="min">
+                <option value="0.6">حتى 40% أرخص من ميزانيتي</option>
+                <option value="0.8" selected>حتى 20% أرخص من ميزانيتي</option>
+                <option value="0.9">حتى 10% أرخص من ميزانيتي</option>
+                <option value="0">أي سعر أقل</option>
+              </select></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="summary" id="summary" aria-live="polite">جارٍ تحميل الأسعار…</div>
+      <ol class="list" id="results"></ol>
+    </div>
+  </section>
+
+  <section class="block" id="why">
+    <div class="container">
+      <div class="sec-head"><h2>ليه «بسعرك»؟</h2><p>موقع بسيط وسريع هدفه إنك تاخد قرار الشراء بثقة.</p></div>
+      <div class="feats">
+        <div class="feat"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/></svg></i><h3>أسعار حقيقية</h3><p>أسعار موبايلات جديدة من السوق المصري، ومعاها رابط المصدر.</p></div>
+        <div class="feat"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg></i><h3>ترتيب واضح</h3><p>بنقارن بين الموبايلات بالمعالج والرام والتخزين والكاميرا و5G، وبنقولك الأفضل في ميزانيتك.</p></div>
+        <div class="feat"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5L16 9.5"/></svg></i><h3>بدون نسخ مضلّلة</h3><p>بنستبعد النسخ الصينية تلقائيًا، وتقدر تظهرها لو عايز.</p></div>
+        <div class="feat"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></i><h3>بتتحدّث باستمرار</h3><p>تاريخ آخر تحديث ظاهر على كل موبايل عشان تعرف السعر قديم ولا جديد.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block band" id="steps">
+    <div class="container">
+      <div class="sec-head"><h2>تختار موبايلك في 3 خطوات</h2></div>
+      <ol class="steps">
+        <li><b>1</b><h3>اكتب ميزانيتك</h3><p>حرّك المؤشر أو اكتب المبلغ بالجنيه.</p></li>
+        <li><b>2</b><h3>حدّد فلاتر</h3><p>5G، الشركة المفضلة، واستبعاد النسخ الصينية.</p></li>
+        <li><b>3</b><h3>قارن واشترِ</h3><p>افتح رابط المصدر وتأكد من السعر عند التاجر.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="block" id="how">
+    <div class="container">
+      <div class="sec-head">
+        <h2>كيف نرتّب النتائج</h2>
+        <p>كل موبايل بياخد تقييم من 100 حسب المواصفات المسجّلة له. لو مواصفة ناقصة (زي المعالج أو الكاميرا) بنحسب التقييم من الباقي ومنخمّنش رقم.</p>
+      </div>
+      <div class="weights">
+        <div class="weight"><span class="pct">30%</span><h3>المعالج</h3><p>بنصنّف الشريحة حسب فئتها (فلاجشيب، قوي، متوسط، اقتصادي). التصنيف تقريبي وليس اختبار أداء.</p></div>
+        <div class="weight"><span class="pct">25%</span><h3>الرام</h3><p>حتى 16 جيجا. كل ما زادت، الموبايل أسرع مع التطبيقات الكتير.</p></div>
+        <div class="weight"><span class="pct">20%</span><h3>التخزين</h3><p>حتى 512 جيجا، والزيادة الأولى في المساحة وزنها أكبر من الزيادات اللي بعدها.</p></div>
+        <div class="weight"><span class="pct">15%</span><h3>الكاميرا</h3><p>دقة الكاميرا الرئيسية بالميجابكسل. الدقة العالية مش دايمًا تصوير أحسن، فوزنها محدود.</p></div>
+        <div class="weight"><span class="pct">10%</span><h3>دعم 5G</h3><p>بيتحسب لو مكتوب 5G في اسم الموديل.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="faq">
+    <div class="container">
+      <div class="sec-head"><h2>أسئلة شائعة</h2></div>
+      <div class="faq">
+        <details><summary>الأسعار جاية منين؟</summary><p>من صفحات الأسعار في موبايل مصر، لسعر الموبايل الجديد فقط. بتترفع يدويًا من لوحة المدير، فمش لحظية. تاريخ آخر تحديث ظاهر على كل موبايل، وراجع السعر عند التاجر قبل الشراء.</p></details>
+        <details><summary>يعني إيه نسخة صينية؟</summary><p>موبايل متصمم للسوق الصيني، وممكن ما يجيش بخدمات جوجل. عشان كده بنستبعده تلقائيًا، وتقدر تظهره من الفلتر.</p></details>
+        <details><summary>هل تقييم الكاميرا والمعالج دقيق؟</summary><p>هو مؤشر للمقارنة السريعة مش حكم نهائي. الكاميرا بنقيسها بالميجابكسل بس، وجودة الصورة الفعلية بتعتمد على المستشعر والمعالجة. والمعالج بنصنّفه حسب فئته. لو الكاميرا أو الأداء في الألعاب بيهموك، اقرأ مراجعات الموديل قبل ما تقرر.</p></details>
+        <details><summary>ليه ظهر لي موبايل أغلى من ميزانيتي؟</summary><p>لو فيه موبايل أغلى بنسبة بسيطة (حتى 12%) ومواصفاته أحسن بفرق واضح، بنعرضه لك كاقتراح منفصل، ومعلّم إنه أغلى من ميزانيتك.</p></details>
+      </div>
+    </div>
+  </section>
+  <section class="block owner-sec" id="owner">
+    <div class="container">
+      <div class="owner-card">
+        <div class="owner-pic">
+          <span class="ph" id="secInit">م</span>
+          <img id="secImg" alt="" hidden>
+        </div>
+        <div class="owner-txt">
+          <span class="eyebrow"><i></i> صاحب الموقع</span>
+          <h2 class="ownerName">مجدي محمود مجدي</h2>
+          <p id="ownerBio">صاحب موقع «أفضل موبايل بسعرك». هدفي تساعدك تختار أحسن موبايل في حدود ميزانيتك بأسعار حقيقية من السوق المصري، من غير لف ولا دوران.</p>
+          <a class="btn" href="#search">جرّب البحث دلوقتي</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta">
+    <div class="container cta-in">
+      <h2>جاهز تعرف أفضل موبايل في ميزانيتك؟</h2>
+      <a class="btn" href="#search">ابدأ البحث</a>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="container">
+    <div class="fgrid">
+      <div class="fbrand">
+        <a class="logo" href="#top" aria-label="العودة لأعلى الصفحة">
+          <span class="logo-mark"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="9" y="3" width="14" height="26" rx="4" stroke="currentColor" stroke-width="2.4"/><path d="M13.5 7h5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M13 20l2.5 2.5L20 17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <span>بسعرك</span>
+        </a>
+        <p>موقع بسيط بيرتّب لك الموبايلات الجديدة في السوق المصري حسب ميزانيتك، ومعاها رابط المصدر وتاريخ تحديث السعر.</p>
+        <div class="owner-line"><span class="avatar" id="footAvatar"><span id="footInit">م</span><img id="footImg" alt="" hidden></span><span>موقع <span class="ownerName">مجدي محمود مجدي</span></span></div>
+      </div>
+      <nav class="fcol" aria-label="روابط الموقع">
+        <h4>الموقع</h4>
+        <ul>
+          <li><a href="#search">البحث بالميزانية</a></li>
+          <li><a href="#why">المميزات</a></li>
+          <li><a href="#steps">خطوات الاختيار</a></li>
+        </ul>
+      </nav>
+      <nav class="fcol" aria-label="تعرّف أكتر">
+        <h4>تعرّف أكتر</h4>
+        <ul>
+          <li><a href="#how">كيف نرتّب النتائج</a></li>
+          <li><a href="#faq">أسئلة شائعة</a></li>
+          <li><a href="#owner">صاحب الموقع</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div class="fbar">
+      <p class="note" id="note"></p>
+      <span class="copy">© <span id="year"></span> <span class="ownerName">مجدي محمود مجدي</span></span>
+    </div>
+  </div>
+</footer>
+
+<script src="/app.js"></script>
+</body>
+</html>
