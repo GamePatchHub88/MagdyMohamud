@@ -1,0 +1,17 @@
+{
+  "name": "mobile-finder",
+  "version": "1.0.0",
+  "private": true,
+  "description": "أفضل موبايل بسعرك: موقع بحث بالميزانية مع لوحة مدير ترفع الأسعار على MongoDB",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/parse.test.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "express": "^4.21.2",
+    "mongodb": "^6.12.0",
+    "multer": "^1.4.5-lts.1"
+  }
+}

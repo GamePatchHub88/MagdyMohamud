@@ -1,0 +1,23 @@
+# تشغيل محلي سريع: docker compose up --build
+# لازم ملف .env جنب الملف ده (انسخه من .env.example)
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+  web:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm install --omit=dev && node server.js"
+    restart: unless-stopped
+    depends_on: [mongo]
+    env_file: .env
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+    volumes:
+      - ./:/app
+    ports:
+      - "3000:3000"
+volumes:
+  mongo-data:

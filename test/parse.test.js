@@ -1,0 +1,67 @@
+"use strict";
+const assert = require("assert");
+const { parseFile, parsePrice, parseGb } = require("../lib/parse");
+
+// أرقام عربية وفواصل آلاف
+assert.strictEqual(parsePrice("١٢٬٥٠٠ جنيه"), 12500);
+assert.strictEqual(parsePrice("19,850 EGP"), 19850);
+assert.strictEqual(parsePrice("9.700"), 9700);
+assert.ok(Number.isNaN(parsePrice("غير متاح")));
+assert.strictEqual(parseGb("8 GB"), 8);
+assert.strictEqual(parseGb("1 TB"), 1024);
+assert.strictEqual(parseGb("٦ جيجا"), 6);
+
+// CSV إنجليزي مع رام وتخزين من الرابط ومن الأعمدة
+const csv = [
+  "brand,name,price,ram,storage,url,date",
+  'samsung,"Galaxy A17 5G",19850,8,256,https://mobilemasr.com/en/products/show/samsung-galaxy-a17-5g-ram-8-gb-256-gb-blue-new-sn002114,2026-12-06',
+  "xiaomi,Redmi A7,\"8,000\",,,https://mobilemasr.com/en/products/show/xiaomi-redmi-a7-ram-3-gb-64-gb-black-new-sn002168,",
+  "oppo,Oppo Find X9 Ultra Chinese Edition,76000,16,512,,2026-12-07",
+  "vivo,,9000,4,64,,",
+  "honor,Honor X5c,abc,4,128,,",
+  "honor,Honor Bad Link,9000,4,128,http://insecure.example,",
+].join("\n");
+const a = parseFile(Buffer.from(csv), "p.csv", "2026-12-07");
+assert.strictEqual(a.rows.length, 3);
+assert.strictEqual(a.rejected.length, 3);
+assert.strictEqual(a.rows[0].g5, true);
+assert.strictEqual(a.rows[1].ram, 3);          // من الرابط
+assert.strictEqual(a.rows[1].storage, 64);
+assert.strictEqual(a.rows[1].price, 8000);
+assert.strictEqual(a.rows[1].priceDate, "2026-12-07"); // التاريخ الافتراضي
+assert.strictEqual(a.rows[2].cn, true);
+
+// عناوين عربية وفاصلة منقوطة
+const ar = "الشركة;الموديل;السعر;الرام;التخزين\nسامسونج;A07;٩٧٠٠;4;64\n";
+const b = parseFile(Buffer.from(ar), "p.csv", "2026-12-07");
+assert.strictEqual(b.rows.length, 1);
+assert.strictEqual(b.rows[0].price, 9700);
+
+// JSON
+const js = JSON.stringify([{ Brand: "samsung", Name: "A07", Price: 9700, RAM: "4 GB", Storage: "64 GB" }]);
+assert.strictEqual(parseFile(Buffer.from(js), "p.json", "2026-12-07").rows.length, 1);
+
+// أعمدة ناقصة
+assert.throws(() => parseFile(Buffer.from("brand,ram\nx,4\n"), "p.csv", "2026-12-07"), /الأعمدة المطلوبة/);
+
+// تصحيح الأسماء تلقائيًا
+const { prettyName } = require("../lib/normalize");
+const cases = {
+  "Iphone 11": "iPhone 11",
+  "Apple Iphone 17 Pro Max": "Apple iPhone 17 Pro Max",
+  "Samsung Galaxy A17 5g": "Samsung Galaxy A17 5G",
+  "Samsung Galaxy A07s": "Samsung Galaxy A07s",
+  "Oppo Reno15 F5g": "Oppo Reno15 F5G",
+  "Xiaomi Redmi 15c 4g": "Xiaomi Redmi 15C 4G",
+  "Xiaomi 17t Pro": "Xiaomi 17T Pro",
+  "Xiaomi Poco C85 4g": "Xiaomi POCO C85 4G",
+  "Infinix Gt 30 Pro": "Infinix GT 30 Pro",
+  "Oneplus 15 Chinese Version": "OnePlus 15 Chinese Version",
+  "Realme Note 60x": "Realme Note 60x",
+  "Honor X7e Plus 5g": "Honor X7E Plus 5G".replace("X7E", "X7e"),
+  "Y11d": "Y11d",
+  "Samsung  Galaxy   S26": "Samsung Galaxy S26",
+};
+for (const [from, to] of Object.entries(cases)) assert.strictEqual(prettyName(from), to, from);
+
+console.log("كل الاختبارات نجحت");
