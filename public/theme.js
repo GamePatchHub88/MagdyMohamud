@@ -1,19 +1,24 @@
 "use strict";
-// الثيم الفاتح هو الافتراضي. الزر بيبدّل للداكن، واختيار الزائر بيتحفظ. بيتحمّل في <head> قبل الرسم عشان ما يحصلش وميض.
+// الثيم الداكن هو الافتراضي (زي MH Company). الزر بيبدّل للفاتح، واختيار الزائر بيتحفظ.
+// بيتحمّل في <head> قبل الرسم عشان ما يحصلش وميض. لوحة المدير بتستخدم نفس الملف.
 (function () {
   var KEY = "mf-theme";
   var root = document.documentElement;
   function apply(t) {
-    if (t === "dark") root.setAttribute("data-theme", "dark"); else root.removeAttribute("data-theme");
+    root.setAttribute("data-theme", t);
     var m = document.querySelector('meta[name="theme-color"]');
-    if (m) m.setAttribute("content", t === "dark" ? "#0e0809" : "#d91427");
+    if (m) m.setAttribute("content", t === "dark" ? "#06070d" : "#ffffff");
+    var b = document.getElementById("themeBtn");
+    if (b) b.setAttribute("aria-pressed", t === "dark" ? "true" : "false");
   }
-  try { if (localStorage.getItem(KEY) === "dark") apply("dark"); } catch (e) { /* التخزين غير متاح */ }
+  var saved = "";
+  try { saved = localStorage.getItem(KEY) || ""; } catch (e) { /* التخزين غير متاح */ }
+  apply(saved === "light" ? "light" : "dark");
 
   document.addEventListener("DOMContentLoaded", function () {
-    apply(root.getAttribute("data-theme") === "dark" ? "dark" : "light");
     var btn = document.getElementById("themeBtn");
     if (!btn) return;
+    apply(root.getAttribute("data-theme") === "light" ? "light" : "dark");
     btn.addEventListener("click", function () {
       var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
       apply(next);
