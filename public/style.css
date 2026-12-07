@@ -194,7 +194,7 @@ a.btn{text-decoration:none}
 
 /* صور الموبايلات في الكروت */
 .hl{min-width:0;flex:1}
-.pic{width:58px;height:58px;border-radius:14px;object-fit:contain;background:#fff;border:1px solid var(--line);flex:none;padding:3px}
+.pic{width:84px;height:84px;border-radius:16px;object-fit:contain;background:#fff;border:1px solid var(--line);flex:none;padding:4px}
 
 /* ===== أرقام ===== */
 .stats-strip{padding-top:44px}

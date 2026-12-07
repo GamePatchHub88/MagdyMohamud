@@ -10,6 +10,7 @@
  *  - صفحة الدليل فيها المواصفات والصور والرابط، لكن مفيهاش أسعار. عمود price بيطلع فاضي: املاه قبل الرفع،
  *    لأن لوحة المدير بترفض أي صف من غير سعر.
  *  - الرام والتخزين: بناخد أقل نسخة لكل موبايل (ALL_VARIANTS=true بيطلع كل التوليفات).
+ *  - بينزّل كمان images.json: حطّه في public/ فتظهر صور الموبايلات في المقارنات تلقائيًا (مطابقة بالاسم).
  *  - الكاميرا: أكبر قيمة ميجابكسل مكتوبة (تقريبي).
  *  - التابلت بيتشال تلقائيًا (KEEP_TABLETS=true لو عايزه).
  */
@@ -123,6 +124,17 @@
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   a.download = CONFIG.FILE_NAME;
   document.body.appendChild(a); a.click(); a.remove();
+
+  // خريطة صور بالاسم لـ public/images.json (الموقع بيطابق اسم الموبايل بيها)
+  const BW = new Set(['samsung','xiaomi','apple','oppo','realme','honor','infinix','vivo','tecno','huawei','oneplus','motorola','nokia','itel','nothing','google','lenovo','sony','poco','redmi','lg','zte','htc','hmd','meizu']);
+  const normName = (n) => String(n || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter((w) => w && !BW.has(w)).join(' ');
+  const imgMap = {};
+  for (const it of seen.values()) if (it.image && normName(it.name)) imgMap[normName(it.name)] = it.image;
+  await sleep(600);
+  const b = document.createElement('a');
+  b.href = URL.createObjectURL(new Blob([JSON.stringify(imgMap)], { type: 'application/json' }));
+  b.download = 'images.json';
+  document.body.appendChild(b); b.click(); b.remove();
 
   window.__guidePhones = rows;
   console.table(rows.slice(0, 10));

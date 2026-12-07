@@ -36,6 +36,32 @@ function score(x) {
 }
 const cpuTier = (s) => (s >= 85 ? "فلاجشيب" : s >= 65 ? "قوي" : s >= 45 ? "متوسط" : s >= 25 ? "اقتصادي" : "أساسي");
 
+// صور الموبايلات في المقارنات: الأولوية لعمود image في ملف الأسعار، بعده public/images.json
+// (بيتولّد بأمر الكونسول من موبايل مصر ويتطابق بالاسم)، وفي الآخر رسمة هاتف مدمجة عشان الصورة تفضل ظاهرة دايمًا.
+let IMG_MAP = {};
+const BRAND_WORDS = new Set(["samsung","xiaomi","apple","oppo","realme","honor","infinix","vivo","tecno","huawei","oneplus","motorola","nokia","itel","nothing","google","lenovo","sony","poco","redmi","lg","zte","htc","hmd","meizu"]);
+const normName = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter((w) => w && !BRAND_WORDS.has(w)).join(" ");
+function fallbackPhoneSvg(x) {
+  const hue = [...String(x.brand || x.name)].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
+  const ch = [...String(x.name)].find((c) => /[A-Za-z0-9]/.test(c)) || "";
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(' + hue + ',75%,55%)"/><stop offset="1" stop-color="hsl(' + ((hue + 60) % 360) + ',70%,38%)"/></linearGradient></defs>' +
+    '<rect width="120" height="120" fill="#f4f5fa"/><rect x="38" y="10" width="44" height="100" rx="9" fill="#1b1e2b"/><rect x="42" y="16" width="36" height="88" rx="6" fill="url(#g)"/><rect x="53" y="19" width="14" height="4" rx="2" fill="#000" fill-opacity=".55"/>' +
+    '<text x="60" y="68" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="20" fill="#fff">' + ch.toUpperCase() + '</text></svg>';
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+const phoneSrc = (x) => (x.image && /^https:\/\//.test(x.image) ? x.image : IMG_MAP[normName(x.name)]) || "";
+function phoneImgEl(x, cls) {
+  const im = el("img", cls);
+  const real = phoneSrc(x), fb = fallbackPhoneSvg(x);
+  im.alt = x.name; im.loading = "lazy"; im.decoding = "async"; im.referrerPolicy = "no-referrer";
+  im.addEventListener("error", () => { if (im.src !== fb) im.src = fb; }, { once: true });
+  im.src = real || fb;
+  return im;
+}
+async function loadImgMap() {
+  try { const r = await fetch("/images.json"); if (r.ok) IMG_MAP = await r.json(); } catch { /* نكمّل بالرسمة الاحتياطية */ }
+}
+
 function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -47,12 +73,7 @@ function card(x, i, extra, animate) {
   const li = el("li", "card" + (i === 0 && !extra ? " top" : "") + (animate ? " enter" : ""));
   li.style.setProperty("--i", Math.min(i, 9));
   const head = el("div", "head");
-  if (x.image && /^https:\/\//.test(x.image)) {
-    const pic = el("img", "pic");
-    pic.src = x.image; pic.alt = ""; pic.loading = "lazy"; pic.decoding = "async"; pic.referrerPolicy = "no-referrer";
-    pic.addEventListener("error", () => pic.remove(), { once: true });
-    head.appendChild(pic);
-  }
+  head.appendChild(phoneImgEl(x, "pic"));
   const l = el("div", "hl");
   const h = el("h2", "name", x.name);
   if (i === 0 && !extra) h.appendChild(el("span", "badge", "الأفضل"));
@@ -105,12 +126,7 @@ function renderMini(list) {
   if (!list.length) { box.appendChild(el("li", "mini empty", "مفيش نتائج في الحدود دي")); return; }
   list.slice(0, 3).forEach((x) => {
     const li = el("li", "mini");
-    if (x.image && /^https:\/\//.test(x.image)) {
-      const p = el("img", "mp");
-      p.src = x.image; p.alt = ""; p.loading = "lazy"; p.referrerPolicy = "no-referrer";
-      p.addEventListener("error", () => p.remove(), { once: true });
-      li.appendChild(p);
-    }
+    li.appendChild(phoneImgEl(x, "mp"));
     const t = el("div", "mt");
     t.append(el("b", "", x.name), el("small", "", fmt(x.price)));
     const bar = el("u"), fill = el("i");
@@ -372,5 +388,6 @@ initProgress();
 tickLock();
 setInterval(tickLock, 30000);
 initReveal();
+loadImgMap().then(() => { if (R.length) render(false); });
 load();
 loadOwner();
