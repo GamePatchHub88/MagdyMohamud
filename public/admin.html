@@ -75,6 +75,30 @@
     </section>
 
     <section class="admin-panel">
+      <h2>صورة الهاتف في أول الموقع</h2>
+      <p class="lead">اختار الصورة اللي تظهر على شاشة الهاتف في الهيرو: ارفع صورة من جهازك (الأفضل طولية)، أو الصق رابط صورة https. لو مفيش اختيار بتظهر الصورة الافتراضية.</p>
+      <div class="hero-edit">
+        <div class="hero-prev" id="heroPrev"><img id="heroPrevImg" alt="" hidden><span id="heroPrevTxt">الصورة الافتراضية</span></div>
+        <div class="hero-fields">
+          <div class="field">
+            <label for="heroFile">رفع صورة</label>
+            <input id="heroFile" type="file" accept="image/jpeg,image/png,image/webp">
+          </div>
+          <div class="field">
+            <label for="heroUrl">أو رابط صورة (https)</label>
+            <input id="heroUrl" type="text" dir="ltr" inputmode="url" placeholder="https://..." maxlength="500" autocomplete="off">
+          </div>
+        </div>
+      </div>
+      <div class="btns">
+        <button class="btn" id="saveHeroFile" type="button" disabled>رفع الصورة</button>
+        <button class="btn ghost" id="saveHeroUrl" type="button">استخدام الرابط</button>
+        <button class="btn danger small" id="delHero" type="button" hidden>الرجوع للافتراضية</button>
+      </div>
+      <div class="msg" id="heroMsg" hidden></div>
+    </section>
+
+    <section class="admin-panel">
       <h2>رفع الأسعار</h2>
       <p class="lead">نزّل ملف الأسعار من موبايل مصر (CSV أو JSON)، واختار الملف هنا. الأعمدة المطلوبة: الاسم والسعر. الباقي (الشركة، الرام، التخزين، المعالج، الكاميرا بالميجابكسل، 5G، الرابط، التاريخ) اختياري، والرام والتخزين بيتقروا من الرابط لو ناقصين. أسماء الموبايلات بتتصلح تلقائيًا (iPhone، 5G، أكواد الموديلات). <a href="/api/admin/template.csv">نموذج جاهز</a></p>
       <div class="field">

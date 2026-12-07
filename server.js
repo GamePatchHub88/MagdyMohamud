@@ -224,11 +224,16 @@ const imageType = (b) => {
 const photoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } });
 
 async function ownerInfo() {
-  const [o, p] = await Promise.all([
+  const [o, p, h] = await Promise.all([
     meta.findOne({ _id: "owner" }),
     meta.findOne({ _id: "ownerPhoto" }, { projection: { at: 1 } }),
+    meta.findOne({ _id: "heroImage" }, { projection: { kind: 1, url: 1, at: 1 } }),
   ]);
-  return { name: o?.name || OWNER_NAME, bio: o?.bio ?? OWNER_BIO, hasPhoto: !!p, photoV: p?.at ? new Date(p.at).getTime() : 0 };
+  return {
+    name: o?.name || OWNER_NAME, bio: o?.bio ?? OWNER_BIO, hasPhoto: !!p, photoV: p?.at ? new Date(p.at).getTime() : 0,
+    // صورة شاشة الهاتف في الهيرو: file (مرفوعة) أو url (رابط https) أو فاضي (الافتراضية)
+    hero: h?.kind || "", heroUrl: h?.kind === "url" ? h.url : "", heroV: h?.at ? new Date(h.at).getTime() : 0,
+  };
 }
 
 app.get("/api/site", async (req, res, next) => {
@@ -282,6 +287,40 @@ app.delete("/api/admin/owner-photo", requireAdmin, async (req, res, next) => {
     await meta.deleteOne({ _id: "ownerPhoto" });
     res.json({ ok: true });
   } catch (e) { next(e); }
+});
+
+/* ---------- صورة الهاتف في الهيرو (من لوحة المدير) ---------- */
+app.get("/api/hero-image", async (req, res, next) => {
+  try {
+    const h = await meta.findOne({ _id: "heroImage", kind: "file" });
+    if (!h?.data) return res.status(404).end();
+    res.setHeader("Content-Type", h.type || "image/jpeg");
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable"); // الرابط فيه ?v=وقت الرفع
+    res.send(Buffer.from(h.data.buffer));
+  } catch (e) { next(e); }
+});
+
+app.post("/api/admin/hero-image", requireAdmin, photoUpload.single("image"), async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: "اختار صورة الأول" });
+    const type = imageType(req.file.buffer);
+    if (!type) return res.status(400).json({ error: "الصورة لازم تكون JPG أو PNG أو WebP" });
+    await meta.updateOne({ _id: "heroImage" }, { $set: { kind: "file", data: new Binary(req.file.buffer), type, at: new Date() }, $unset: { url: "" } }, { upsert: true });
+    res.json({ ok: true, ...(await ownerInfo()) });
+  } catch (e) { next(e); }
+});
+
+app.put("/api/admin/hero-image", requireAdmin, async (req, res, next) => {
+  try {
+    const url = String(req.body?.url ?? "").trim();
+    if (!/^https:\/\/\S+$/i.test(url) || url.length > 500) return res.status(400).json({ error: "الرابط لازم يبدأ بـ https:// ولا يزيد عن 500 حرف" });
+    await meta.updateOne({ _id: "heroImage" }, { $set: { kind: "url", url, at: new Date() }, $unset: { data: "", type: "" } }, { upsert: true });
+    res.json({ ok: true, ...(await ownerInfo()) });
+  } catch (e) { next(e); }
+});
+
+app.delete("/api/admin/hero-image", requireAdmin, async (req, res, next) => {
+  try { await meta.deleteOne({ _id: "heroImage" }); res.json({ ok: true }); } catch (e) { next(e); }
 });
 
 /* ---------- الملفات الثابتة ---------- */

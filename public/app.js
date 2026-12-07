@@ -179,7 +179,17 @@ async function loadPhoneImage() {
   img.referrerPolicy = "no-referrer";
   img.decoding = "async";
   let src = "";
-  for (const u of PHONE_IMAGES) {
+  // الصورة اللي اختارها المدير من لوحة التحكم (لو موجودة) ليها الأولوية
+  const list = PHONE_IMAGES.slice();
+  try {
+    const r = await fetch("/api/site");
+    if (r.ok) {
+      const o = await r.json();
+      if (o.hero === "file") list.unshift("/api/hero-image?v=" + o.heroV);
+      else if (o.hero === "url" && /^https:\/\//.test(o.heroUrl || "")) list.unshift(o.heroUrl);
+    }
+  } catch { /* نكمّل بالصور الافتراضية */ }
+  for (const u of list) {
     if (await probeImage(u, 6000)) { src = u; break; }
   }
   if (!src) { src = wallpaperSvg(); screen.classList.add("fallback"); }

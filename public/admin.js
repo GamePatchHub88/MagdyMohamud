@@ -56,6 +56,7 @@ async function loadOwner() {
     $("ownerName").value = o.name; $("ownerBio").value = o.bio || "";
     $("delPhoto").hidden = !o.hasPhoto;
     paintAvatar(o.name, o.hasPhoto ? "/api/owner-photo?v=" + o.photoV : "");
+    paintHero(o);
   } catch { /* api() بيعرض شاشة الدخول عند الحاجة */ }
 }
 $("saveOwner").addEventListener("click", async () => {
@@ -64,6 +65,52 @@ $("saveOwner").addEventListener("click", async () => {
     say($("ownerMsg"), "تم الحفظ: " + r.name, "ok");
     loadOwner();
   } catch (e) { say($("ownerMsg"), e.message, "bad"); }
+});
+
+/* صورة الهاتف في الهيرو */
+function paintHero(o) {
+  const src = o.hero === "file" ? "/api/hero-image?v=" + o.heroV : o.hero === "url" ? o.heroUrl : "";
+  const img = $("heroPrevImg");
+  img.hidden = !src; $("heroPrevTxt").hidden = !!src;
+  if (src) img.src = src; else img.removeAttribute("src");
+  $("delHero").hidden = !o.hero;
+  if (o.hero === "url") $("heroUrl").value = o.heroUrl;
+}
+$("heroFile").addEventListener("change", () => {
+  const f = $("heroFile").files[0];
+  $("saveHeroFile").disabled = !f;
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => { const img = $("heroPrevImg"); img.src = String(r.result); img.hidden = false; $("heroPrevTxt").hidden = true; };
+  r.readAsDataURL(f);
+});
+$("saveHeroFile").addEventListener("click", async () => {
+  const f = $("heroFile").files[0];
+  if (!f) return;
+  $("saveHeroFile").disabled = true;
+  try {
+    const blob = await shrink(f);
+    const fd = new FormData();
+    fd.append("image", blob, "hero.jpg");
+    await api("/api/admin/hero-image", { method: "POST", body: fd });
+    $("heroFile").value = ""; $("heroUrl").value = "";
+    say($("heroMsg"), "تم رفع الصورة. هتظهر في الهيرو خلال نصف دقيقة تقريبًا.", "ok");
+    loadOwner();
+  } catch (e) { say($("heroMsg"), e.message, "bad"); $("saveHeroFile").disabled = false; }
+});
+$("saveHeroUrl").addEventListener("click", async () => {
+  try {
+    await api("/api/admin/hero-image", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: $("heroUrl").value }) });
+    say($("heroMsg"), "تم حفظ الرابط. لو الصورة ما ظهرتش في الهيرو تأكد إن الرابط مباشر لصورة.", "ok");
+    loadOwner();
+  } catch (e) { say($("heroMsg"), e.message, "bad"); }
+});
+$("delHero").addEventListener("click", async () => {
+  const b = $("delHero");
+  if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "تأكيد؟"; return; }
+  b.dataset.sure = ""; b.textContent = "الرجوع للافتراضية";
+  try { await api("/api/admin/hero-image", { method: "DELETE" }); $("heroUrl").value = ""; say($("heroMsg"), "رجعت الصورة الافتراضية.", "ok"); loadOwner(); }
+  catch (e) { say($("heroMsg"), e.message, "bad"); }
 });
 
 // تصغير الصورة في المتصفح (حد أقصى 900px) عشان صور الموبايل الكبيرة ما تتخطاش حد الرفع
