@@ -3,7 +3,7 @@ const path = require("path");
 const crypto = require("crypto");
 const express = require("express");
 const multer = require("multer");
-const { MongoClient, ObjectId } = require("mongodb");
+const { MongoClient, ObjectId, Binary } = require("mongodb");
 const { parseFile } = require("./lib/parse");
 
 const {
@@ -15,14 +15,18 @@ const {
   NODE_ENV,
 } = process.env;
 
-if (!MONGODB_URI || !ADMIN_PASSWORD || !SESSION_SECRET) {
-  console.error("لازم تضبط MONGODB_URI و ADMIN_PASSWORD و SESSION_SECRET (شوف .env.example)");
-  process.exit(1);
+const missing = [["MONGODB_URI", MONGODB_URI], ["ADMIN_PASSWORD", ADMIN_PASSWORD], ["SESSION_SECRET", SESSION_SECRET]]
+  .filter(([, v]) => !v).map(([k]) => k);
+let configError = "";
+if (missing.length) configError = "متغيرات البيئة ناقصة: " + missing.join("، ") + " (شوف .env.example)";
+else if (ADMIN_PASSWORD.length < 8 || SESSION_SECRET.length < 16)
+  configError = "ADMIN_PASSWORD لازم 8 حروف على الأقل، و SESSION_SECRET لازم 16 حرف على الأقل";
+if (configError) {
+  console.error(configError);
+  if (require.main === module) process.exit(1); // محليًا فقط؛ على Vercel بنعرض الرسالة بدل ما نوقع الدالة
 }
-if (ADMIN_PASSWORD.length < 8 || SESSION_SECRET.length < 16) {
-  console.error("ADMIN_PASSWORD لازم 8 حروف على الأقل، و SESSION_SECRET لازم 16 حرف على الأقل");
-  process.exit(1);
-}
+
+const OWNER_NAME = "مجدي محمود مجدي";
 
 // أسماء الشركات بالعربي عشان الفلتر في الموقع يبقى موحّد
 const BRAND_AR = {
@@ -48,6 +52,7 @@ app.use((req, res, next) => {
   res.setHeader("Referrer-Policy", "same-origin");
   next();
 });
+app.use((req, res, next) => (configError ? res.status(500).type("text/plain; charset=utf-8").send(configError) : next()));
 app.use(express.json({ limit: "20kb" }));
 
 /* ---------- جلسة المدير: كوكي موقّعة بدون مكتبات ---------- */
@@ -103,6 +108,24 @@ app.get("/api/admin/me", requireAdmin, (req, res) => res.json({ ok: true }));
 
 /* ---------- قاعدة البيانات ---------- */
 let phones, meta;
+let dbReady = null;
+// اتصال كسول ومُخزَّن: على Vercel كل instance بيتصل مرة واحدة ويعيد استخدامه
+function getDb() {
+  if (!dbReady) {
+    dbReady = (async () => {
+      const client = new MongoClient(MONGODB_URI, { serverSelectionTimeoutMS: 8000, maxPoolSize: 5 });
+      await client.connect();
+      const db = client.db(MONGODB_DB);
+      phones = db.collection("phones");
+      meta = db.collection("meta");
+      await phones.createIndex({ key: 1 }, { unique: true });
+      await phones.createIndex({ price: 1 });
+    })().catch((e) => { dbReady = null; throw e; });
+  }
+  return dbReady;
+}
+app.use("/api", (req, res, next) => getDb().then(() => next(), next));
+
 const keyOf = (r) => `${r.brand}|${r.name}|${r.ram}|${r.storage}`.toLowerCase();
 
 /* ---------- الواجهة العامة ---------- */
@@ -188,6 +211,74 @@ app.get("/api/admin/template.csv", requireAdmin, (req, res) => {
   );
 });
 
+/* ---------- صاحب الموقع: الاسم والصورة ---------- */
+const imageType = (b) => {
+  if (b.length > 12 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length > 12 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+  if (b.length > 12 && b.subarray(0, 4).toString() === "RIFF" && b.subarray(8, 12).toString() === "WEBP") return "image/webp";
+  return null;
+};
+const photoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } });
+
+async function ownerInfo() {
+  const [o, p] = await Promise.all([
+    meta.findOne({ _id: "owner" }),
+    meta.findOne({ _id: "ownerPhoto" }, { projection: { at: 1 } }),
+  ]);
+  return { name: o?.name || OWNER_NAME, hasPhoto: !!p, photoV: p?.at ? new Date(p.at).getTime() : 0 };
+}
+
+app.get("/api/site", async (req, res, next) => {
+  try {
+    res.setHeader("Cache-Control", "public, max-age=30");
+    res.json(await ownerInfo());
+  } catch (e) { next(e); }
+});
+
+app.get("/api/owner-photo", async (req, res, next) => {
+  try {
+    const p = await meta.findOne({ _id: "ownerPhoto" });
+    if (!p?.data) return res.status(404).end();
+    res.setHeader("Content-Type", p.type || "image/jpeg");
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable"); // الرابط فيه ?v=وقت الرفع
+    res.send(Buffer.from(p.data.buffer));
+  } catch (e) { next(e); }
+});
+
+app.get("/api/admin/owner", requireAdmin, async (req, res, next) => {
+  try { res.json(await ownerInfo()); } catch (e) { next(e); }
+});
+
+app.put("/api/admin/owner", requireAdmin, async (req, res, next) => {
+  try {
+    const name = String(req.body?.name ?? "").replace(/\s+/g, " ").trim();
+    if (name.length < 2 || name.length > 60) return res.status(400).json({ error: "الاسم لازم يكون بين 2 و60 حرف" });
+    await meta.updateOne({ _id: "owner" }, { $set: { name } }, { upsert: true });
+    res.json({ ok: true, name });
+  } catch (e) { next(e); }
+});
+
+app.post("/api/admin/owner-photo", requireAdmin, photoUpload.single("photo"), async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: "اختار صورة الأول" });
+    const type = imageType(req.file.buffer);
+    if (!type) return res.status(400).json({ error: "الصورة لازم تكون JPG أو PNG أو WebP" });
+    await meta.updateOne(
+      { _id: "ownerPhoto" },
+      { $set: { data: new Binary(req.file.buffer), type, at: new Date() } },
+      { upsert: true }
+    );
+    res.json({ ok: true, ...(await ownerInfo()) });
+  } catch (e) { next(e); }
+});
+
+app.delete("/api/admin/owner-photo", requireAdmin, async (req, res, next) => {
+  try {
+    await meta.deleteOne({ _id: "ownerPhoto" });
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
 /* ---------- الملفات الثابتة ---------- */
 app.use(express.static(path.join(__dirname, "public"), { extensions: ["html"] }));
 
@@ -197,13 +288,10 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: "حصل خطأ في السيرفر" });
 });
 
-(async () => {
-  const client = new MongoClient(MONGODB_URI, { serverSelectionTimeoutMS: 8000 });
-  await client.connect();
-  const db = client.db(MONGODB_DB);
-  phones = db.collection("phones");
-  meta = db.collection("meta");
-  await phones.createIndex({ key: 1 }, { unique: true });
-  await phones.createIndex({ price: 1 });
-  app.listen(PORT, () => console.log(`شغّال على http://localhost:${PORT}  (لوحة المدير: /admin)`));
-})().catch((e) => { console.error("فشل الاتصال بـ MongoDB:", e.message); process.exit(1); });
+// محليًا: شغّل السيرفر. على Vercel: بنصدّر الـ app والمنصة بتتولى الباقي.
+if (require.main === module) {
+  getDb()
+    .then(() => app.listen(PORT, () => console.log(`شغّال على http://localhost:${PORT}  (لوحة المدير: /admin)`)))
+    .catch((e) => { console.error("فشل الاتصال بـ MongoDB:", e.message); process.exit(1); });
+}
+module.exports = app;

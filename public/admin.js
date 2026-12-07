@@ -28,6 +28,7 @@ function showLogin() {
 }
 function showApp() {
   $("loginBox").hidden = true; $("app").hidden = false; $("topBtns").hidden = false;
+  loadOwner();
   loadPhones();
 }
 
@@ -39,6 +40,73 @@ $("login").addEventListener("click", async () => {
 });
 $("pw").addEventListener("keydown", (e) => { if (e.key === "Enter") $("login").click(); });
 $("logout").addEventListener("click", async () => { await api("/api/admin/logout", { method: "POST" }).catch(() => {}); showLogin(); });
+
+/* صاحب الموقع: الاسم والصورة */
+let ownerHasPhoto = false;
+function paintAvatar(name, src) {
+  $("avatarInit").textContent = [...name][0] || "م";
+  const img = $("avatarImg");
+  img.hidden = !src;
+  if (src) { img.src = src; img.alt = name; } else img.removeAttribute("src");
+}
+async function loadOwner() {
+  try {
+    const o = await api("/api/admin/owner");
+    ownerHasPhoto = o.hasPhoto;
+    $("ownerName").value = o.name;
+    $("delPhoto").hidden = !o.hasPhoto;
+    paintAvatar(o.name, o.hasPhoto ? "/api/owner-photo?v=" + o.photoV : "");
+  } catch { /* api() بيعرض شاشة الدخول عند الحاجة */ }
+}
+$("saveOwner").addEventListener("click", async () => {
+  try {
+    const r = await api("/api/admin/owner", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: $("ownerName").value }) });
+    say($("ownerMsg"), "تم حفظ الاسم: " + r.name, "ok");
+    loadOwner();
+  } catch (e) { say($("ownerMsg"), e.message, "bad"); }
+});
+
+// تصغير الصورة في المتصفح (حد أقصى 900px) عشان صور الموبايل الكبيرة ما تتخطاش حد الرفع
+async function shrink(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.86));
+    return blob || file;
+  } catch { return file; }
+}
+$("photo").addEventListener("change", () => {
+  const f = $("photo").files[0];
+  $("savePhoto").disabled = !f;
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => paintAvatar($("ownerName").value, String(r.result));
+  r.readAsDataURL(f);
+});
+$("savePhoto").addEventListener("click", async () => {
+  const f = $("photo").files[0];
+  if (!f) return;
+  $("savePhoto").disabled = true;
+  try {
+    const blob = await shrink(f);
+    const fd = new FormData();
+    fd.append("photo", blob, "owner.jpg");
+    await api("/api/admin/owner-photo", { method: "POST", body: fd });
+    $("photo").value = "";
+    say($("ownerMsg"), "تم رفع الصورة. هتظهر في الموقع خلال نصف دقيقة تقريبًا.", "ok");
+    loadOwner();
+  } catch (e) { say($("ownerMsg"), e.message, "bad"); $("savePhoto").disabled = false; }
+});
+$("delPhoto").addEventListener("click", async () => {
+  const b = $("delPhoto");
+  if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "تأكيد الحذف؟"; return; }
+  b.dataset.sure = ""; b.textContent = "حذف الصورة";
+  try { await api("/api/admin/owner-photo", { method: "DELETE" }); say($("ownerMsg"), "تم حذف الصورة.", "ok"); loadOwner(); }
+  catch (e) { say($("ownerMsg"), e.message, "bad"); }
+});
 
 async function loadPhones() {
   try {

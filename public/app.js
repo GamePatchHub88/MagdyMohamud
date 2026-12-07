@@ -49,33 +49,30 @@ function card(x, i, extra) {
   return li;
 }
 
-// لوحة "الكود" في الهيرو بتعكس البحث الحالي لحظيًا
-function updateCode(budget, count) {
-  const code = $("code");
-  if (!code) return;
-  const brand = $("brand").value;
-  const lines = [
-    ["c", "// نتيجة بحثك الحالي"],
-    ["", [["k", "const"], [" search = {"]]],
-    ["", [["  budget: "], ["n", String(budget)], [","]]],
-    ["", [["  currency: "], ["s", '"EGP"'], [","]]],
-    ["", [["  brand: "], ["s", JSON.stringify(brand || "all")], [","]]],
-    ["", [["  fiveG: "], ["n", String(flt.g5)], [","]]],
-    ["", [["  results: "], ["n", String(count)]]],
-    ["", [["};"]]],
-  ];
-  code.replaceChildren();
-  lines.forEach(([cls, content]) => {
-    const row = document.createElement("div");
-    if (typeof content === "string") {
-      const s = document.createElement("span"); s.className = cls; s.textContent = content; row.appendChild(s);
-    } else content.forEach(([c, t]) => {
-      const s = document.createElement("span");
-      if (t === undefined) { s.textContent = c; } else { s.className = c; s.textContent = t; }
-      row.appendChild(s);
-    });
-    code.appendChild(row);
-  });
+// كروت الهاتف في الهيرو بتعكس البحث الحالي لحظيًا
+function updateFloat(budget, count) {
+  $("flBudget").textContent = fmt(budget) + " جنيه";
+  $("flCount").textContent = count ? fmt(count) + " موبايل" : "لا يوجد";
+}
+
+// اسم وصورة صاحب الموقع (بيتغيروا من لوحة المدير)
+async function loadOwner() {
+  try {
+    const res = await fetch("/api/site");
+    if (!res.ok) return;
+    const o = await res.json();
+    document.querySelectorAll(".ownerName").forEach((n) => { n.textContent = o.name; });
+    const init = [...o.name][0] || "م";
+    $("ownerInit").textContent = init; $("footInit").textContent = init;
+    if (o.hasPhoto) {
+      const src = "/api/owner-photo?v=" + o.photoV;
+      [["ownerImg", "ownerInit"], ["footImg", "footInit"]].forEach(([i, f]) => {
+        const img = $(i);
+        img.alt = o.name; img.src = src; img.hidden = false;
+        img.addEventListener("error", () => { img.hidden = true; }, { once: true });
+      });
+    }
+  } catch { /* نسيب الاسم الافتراضي */ }
 }
 
 function render() {
@@ -89,7 +86,7 @@ function render() {
     .sort((a, b) => score(b) - score(a))[0];
   const showStretch = stretch && (!list[0] || score(stretch) - score(list[0]) >= 8);
 
-  updateCode(budget, list.length);
+  updateFloat(budget, list.length);
   $("summary").textContent = list.length ? `لقينا ${fmt(list.length)} موبايل في حدود ${fmt(budget)} جنيه، الأفضل في الأول.` : "";
   const ol = $("results");
   ol.replaceChildren();
@@ -113,11 +110,11 @@ async function load() {
     $("note").textContent =
       (data.updatedAt ? "آخر رفع للأسعار: " + fmtDate(data.updatedAt) + ". " : "") +
       "الأسعار لموبايلات جديدة وتقريبية، وبتتغير باستمرار، فتأكد من السعر الحالي من رابط المصدر قبل الشراء.";
-    if (!R.length) { $("summary").textContent = "لسه مفيش أسعار مرفوعة. ارفع ملف الأسعار من لوحة المدير."; updateCode(Number($("budget").value) || 0, 0); }
+    if (!R.length) { $("summary").textContent = "لسه مفيش أسعار مرفوعة. ارفع ملف الأسعار من لوحة المدير."; updateFloat(Number($("budget").value) || 0, 0); }
     else render();
   } catch {
     $("summary").textContent = "تعذّر تحميل الأسعار. حاول تاني بعد شوية.";
-    updateCode(Number($("budget").value) || 0, 0);
+    updateFloat(Number($("budget").value) || 0, 0);
   }
 }
 
@@ -134,3 +131,4 @@ $("flt").addEventListener("click", (e) => {
   render();
 });
 load();
+loadOwner();
