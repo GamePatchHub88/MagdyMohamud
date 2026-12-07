@@ -47,7 +47,7 @@ app.use((req, res, next) => {
   res.setHeader(
     "Content-Security-Policy",
     "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; " +
-      "font-src https://fonts.gstatic.com; img-src 'self' data: https://picsum.photos https://fastly.picsum.photos https://i.picsum.photos https://images.unsplash.com; connect-src 'self'; " +
+      "font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'; " +
       "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
   );
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -209,8 +209,8 @@ app.get("/api/admin/template.csv", requireAdmin, (req, res) => {
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", 'attachment; filename="phones-template.csv"');
   res.send(
-    "﻿brand,name,price,ram,storage,cpu,camera,5g,chinese,url,date\n" +
-    "samsung,Galaxy A17 5G,19850,8,256,Exynos 1330,50,1,0,https://mobilemasr.com/en/products/show/samsung-galaxy-a17-5g-ram-8-gb-256-gb-blue-new-sn002114,2026-12-06\n"
+    "﻿brand,name,price,ram,storage,cpu,camera,5g,chinese,url,image,date\n" +
+    "samsung,Galaxy A17 5G,19850,8,256,Exynos 1330,50,1,0,https://mobilemasr.com/en/products/show/samsung-galaxy-a17-5g-ram-8-gb-256-gb-blue-new-sn002114,https://example.com/phone.jpg,2026-12-06\n"
   );
 });
 
