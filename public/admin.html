@@ -55,11 +55,15 @@
         </div>
       </div>
       <div class="field">
+        <label for="ownerBio">نبذة قصيرة عن صاحب الموقع (تظهر في قسم «صاحب الموقع»)</label>
+        <textarea id="ownerBio" rows="3" maxlength="300"></textarea>
+      </div>
+      <div class="field">
         <label for="photo">صورة صاحب الموقع</label>
         <input id="photo" type="file" accept="image/jpeg,image/png,image/webp">
       </div>
       <div class="btns">
-        <button class="btn" id="saveOwner" type="button">حفظ الاسم</button>
+        <button class="btn" id="saveOwner" type="button">حفظ الاسم والنبذة</button>
         <button class="btn" id="savePhoto" type="button" disabled>رفع الصورة</button>
         <button class="btn danger small" id="delPhoto" type="button" hidden>حذف الصورة</button>
       </div>

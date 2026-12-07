@@ -27,6 +27,7 @@ if (configError) {
 }
 
 const OWNER_NAME = "مجدي محمود مجدي";
+const OWNER_BIO = "صاحب موقع «أفضل موبايل بسعرك». هدفي تساعدك تختار أحسن موبايل في حدود ميزانيتك بأسعار حقيقية من السوق المصري، من غير لف ولا دوران.";
 
 // أسماء الشركات بالعربي عشان الفلتر في الموقع يبقى موحّد
 const BRAND_AR = {
@@ -225,7 +226,7 @@ async function ownerInfo() {
     meta.findOne({ _id: "owner" }),
     meta.findOne({ _id: "ownerPhoto" }, { projection: { at: 1 } }),
   ]);
-  return { name: o?.name || OWNER_NAME, hasPhoto: !!p, photoV: p?.at ? new Date(p.at).getTime() : 0 };
+  return { name: o?.name || OWNER_NAME, bio: o?.bio ?? OWNER_BIO, hasPhoto: !!p, photoV: p?.at ? new Date(p.at).getTime() : 0 };
 }
 
 app.get("/api/site", async (req, res, next) => {
@@ -253,8 +254,10 @@ app.put("/api/admin/owner", requireAdmin, async (req, res, next) => {
   try {
     const name = String(req.body?.name ?? "").replace(/\s+/g, " ").trim();
     if (name.length < 2 || name.length > 60) return res.status(400).json({ error: "الاسم لازم يكون بين 2 و60 حرف" });
-    await meta.updateOne({ _id: "owner" }, { $set: { name } }, { upsert: true });
-    res.json({ ok: true, name });
+    const bio = String(req.body?.bio ?? "").replace(/\s+/g, " ").trim();
+    if (bio.length > 300) return res.status(400).json({ error: "النبذة أطول من 300 حرف" });
+    await meta.updateOne({ _id: "owner" }, { $set: { name, bio } }, { upsert: true });
+    res.json({ ok: true, name, bio });
   } catch (e) { next(e); }
 });
 

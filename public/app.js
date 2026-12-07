@@ -63,10 +63,11 @@ async function loadOwner() {
     const o = await res.json();
     document.querySelectorAll(".ownerName").forEach((n) => { n.textContent = o.name; });
     const init = [...o.name][0] || "م";
-    $("ownerInit").textContent = init; $("footInit").textContent = init;
+    $("ownerInit").textContent = init; $("footInit").textContent = init; $("secInit").textContent = init;
+    if (o.bio !== undefined) $("ownerBio").textContent = o.bio;
     if (o.hasPhoto) {
       const src = "/api/owner-photo?v=" + o.photoV;
-      [["ownerImg", "ownerInit"], ["footImg", "footInit"]].forEach(([i, f]) => {
+      [["ownerImg", "ownerInit"], ["footImg", "footInit"], ["secImg", "secInit"]].forEach(([i, f]) => {
         const img = $(i);
         img.alt = o.name; img.src = src; img.hidden = false;
         img.addEventListener("error", () => { img.hidden = true; }, { once: true });
@@ -104,6 +105,12 @@ async function load() {
     if (!res.ok) throw new Error();
     const data = await res.json();
     R = data.phones;
+    if (R.length) {
+      $("stPhones").textContent = fmt(R.length);
+      $("stBrands").textContent = fmt(new Set(R.map((x) => x.brand)).size);
+      $("stMin").textContent = fmt(Math.min(...R.map((x) => x.price)));
+      $("stUpd").textContent = data.updatedAt ? fmtDate(data.updatedAt) : "—";
+    }
     [...new Set(R.map((x) => x.brand))].sort((a, b) => a.localeCompare(b, "ar")).forEach((b) => {
       const o = el("option", "", b); o.value = b; $("brand").appendChild(o);
     });

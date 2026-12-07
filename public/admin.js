@@ -53,15 +53,15 @@ async function loadOwner() {
   try {
     const o = await api("/api/admin/owner");
     ownerHasPhoto = o.hasPhoto;
-    $("ownerName").value = o.name;
+    $("ownerName").value = o.name; $("ownerBio").value = o.bio || "";
     $("delPhoto").hidden = !o.hasPhoto;
     paintAvatar(o.name, o.hasPhoto ? "/api/owner-photo?v=" + o.photoV : "");
   } catch { /* api() بيعرض شاشة الدخول عند الحاجة */ }
 }
 $("saveOwner").addEventListener("click", async () => {
   try {
-    const r = await api("/api/admin/owner", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: $("ownerName").value }) });
-    say($("ownerMsg"), "تم حفظ الاسم: " + r.name, "ok");
+    const r = await api("/api/admin/owner", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: $("ownerName").value, bio: $("ownerBio").value }) });
+    say($("ownerMsg"), "تم الحفظ: " + r.name, "ok");
     loadOwner();
   } catch (e) { say($("ownerMsg"), e.message, "bad"); }
 });
