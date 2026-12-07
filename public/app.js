@@ -9,13 +9,15 @@ const flt = { g5: false, nocn: true };
 let R = [];
 const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// صورة الهاتف في الهيرو بتتجلب من الإنترنت. لو الرابط الأول فشل بنجرّب اللي بعده،
-// ولو كلهم فشلوا بتظهر خلفية متدرّجة بدل الصورة.
-// لتغيير الصورة: حط أي رابط https هنا، واتأكد إن الدومين مسموح في img-src داخل server.js
-// (المسموح حاليًا: picsum.photos و images.unsplash.com).
+// صورة الهاتف في الهيرو بتتجلب من الإنترنت. بنجرّب الروابط بالترتيب، وكل رابط ليه مهلة 6 ثواني،
+// ولو كلهم فشلوا (أو الإنترنت بطيء/محجوب) بتظهر خلفية SVG مدمجة، فالهاتف عمره ما يبقى فاضي.
+// لتغيير الصورة: حط أي رابط https في القائمة (الـ CSP بيسمح بأي https في img-src).
 const PHONE_IMAGES = [
+  "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=720&q=80",
   "https://picsum.photos/seed/bsaarak-aurora/720/1480",
+  "https://images.unsplash.com/photo-1598327105666-5b89351aff97?auto=format&fit=crop&w=720&q=80",
   "https://picsum.photos/seed/bsaarak-city/720/1480",
+  "https://loremflickr.com/720/1480/smartphone,technology",
 ];
 
 // الترتيب (من 100): المعالج 30 + الرام 25 + التخزين 20 + الكاميرا 15 + 5G 10.
@@ -45,7 +47,13 @@ function card(x, i, extra, animate) {
   const li = el("li", "card" + (i === 0 && !extra ? " top" : "") + (animate ? " enter" : ""));
   li.style.setProperty("--i", Math.min(i, 9));
   const head = el("div", "head");
-  const l = el("div");
+  if (x.image && /^https:\/\//.test(x.image)) {
+    const pic = el("img", "pic");
+    pic.src = x.image; pic.alt = ""; pic.loading = "lazy"; pic.decoding = "async"; pic.referrerPolicy = "no-referrer";
+    pic.addEventListener("error", () => pic.remove(), { once: true });
+    head.appendChild(pic);
+  }
+  const l = el("div", "hl");
   const h = el("h2", "name", x.name);
   if (i === 0 && !extra) h.appendChild(el("span", "badge", "الأفضل"));
   if (extra) h.appendChild(el("span", "badge warn", "أغلى من ميزانيتك"));
@@ -85,6 +93,32 @@ function card(x, i, extra, animate) {
 function updateFloat(budget, count) {
   $("flBudget").textContent = fmt(budget) + " جنيه";
   $("flCount").textContent = count ? fmt(count) + " موبايل" : "لا يوجد";
+  const wb = $("wBudget");
+  if (wb) wb.textContent = fmt(budget) + " جنيه";
+}
+
+// أفضل 3 نتائج داخل نافذة الهيرو
+function renderMini(list) {
+  const box = $("miniList");
+  if (!box) return;
+  box.replaceChildren();
+  if (!list.length) { box.appendChild(el("li", "mini empty", "مفيش نتائج في الحدود دي")); return; }
+  list.slice(0, 3).forEach((x) => {
+    const li = el("li", "mini");
+    if (x.image && /^https:\/\//.test(x.image)) {
+      const p = el("img", "mp");
+      p.src = x.image; p.alt = ""; p.loading = "lazy"; p.referrerPolicy = "no-referrer";
+      p.addEventListener("error", () => p.remove(), { once: true });
+      li.appendChild(p);
+    }
+    const t = el("div", "mt");
+    t.append(el("b", "", x.name), el("small", "", fmt(x.price)));
+    const bar = el("u"), fill = el("i");
+    fill.style.setProperty("--w", Math.round(score(x)) + "%");
+    bar.appendChild(fill);
+    li.append(t, bar);
+    box.appendChild(li);
+  });
 }
 
 // عدّاد متحرك للأرقام
@@ -100,24 +134,42 @@ function countUp(node, to) {
   requestAnimationFrame(tick);
 }
 
-// صورة الهاتف من الإنترنت مع بدائل
-function loadPhoneImage() {
+// خلفية SVG مدمجة (بدون شبكة) كخطة أخيرة
+function wallpaperSvg() {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1480" preserveAspectRatio="xMidYMid slice">' +
+    '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ee2024"/><stop offset=".55" stop-color="#6e50ff"/><stop offset="1" stop-color="#0096ff"/></linearGradient>' +
+    '<radialGradient id="r" cx=".3" cy=".22" r=".6"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>' +
+    '<rect width="720" height="1480" fill="url(#g)"/><rect width="720" height="1480" fill="url(#r)"/>' +
+    '<circle cx="560" cy="1120" r="260" fill="#fff" fill-opacity=".08"/><circle cx="130" cy="860" r="170" fill="#fff" fill-opacity=".06"/></svg>';
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+
+function probeImage(url, ms) {
+  return new Promise((resolve) => {
+    const im = new Image();
+    const t = setTimeout(() => resolve(false), ms);
+    im.referrerPolicy = "no-referrer";
+    im.onload = () => { clearTimeout(t); resolve(true); };
+    im.onerror = () => { clearTimeout(t); resolve(false); };
+    im.src = url;
+  });
+}
+
+async function loadPhoneImage() {
   const img = $("phoneImg");
   if (!img) return;
   const screen = img.parentElement;
-  let i = 0;
   screen.classList.add("loading");
   img.referrerPolicy = "no-referrer";
   img.decoding = "async";
-  img.addEventListener("load", () => {
-    screen.classList.remove("loading");
-    requestAnimationFrame(() => img.classList.add("on"));
-  });
-  img.addEventListener("error", () => {
-    if (i < PHONE_IMAGES.length) img.src = PHONE_IMAGES[i++];
-    else { screen.classList.remove("loading"); screen.classList.add("fallback"); }
-  });
-  img.src = PHONE_IMAGES[i++];
+  let src = "";
+  for (const u of PHONE_IMAGES) {
+    if (await probeImage(u, 6000)) { src = u; break; }
+  }
+  if (!src) { src = wallpaperSvg(); screen.classList.add("fallback"); }
+  img.src = src;
+  screen.classList.remove("loading");
+  requestAnimationFrame(() => img.classList.add("on"));
 }
 
 // ساعة وتاريخ شاشة القفل على الهاتف
@@ -177,6 +229,7 @@ function render(animate) {
   const showStretch = stretch && (!list[0] || score(stretch) - score(list[0]) >= 8);
 
   updateFloat(budget, list.length);
+  renderMini(list);
   $("summary").textContent = list.length ? `لقينا ${fmt(list.length)} موبايل في حدود ${fmt(budget)} جنيه، الأفضل في الأول.` : "";
   const ol = $("results");
   ol.replaceChildren();
@@ -226,9 +279,96 @@ $("flt").addEventListener("click", (e) => {
   b.setAttribute("aria-pressed", flt[k]);
   render(true);
 });
+
+// كلمة متغيّرة في العنوان
+function rotateWord() {
+  const node = $("rot");
+  if (!node || reduceMotion) return;
+  const W = ["موبايل", "كاميرا", "أداء", "صفقة"];
+  let i = 0;
+  setInterval(() => {
+    if (document.hidden) return;
+    node.classList.add("out");
+    setTimeout(() => { i = (i + 1) % W.length; node.textContent = W[i]; node.classList.remove("out"); }, 350);
+  }, 2600);
+}
+
+// شريط تقدّم التمرير
+function initProgress() {
+  const bar = $("prog");
+  if (!bar) return;
+  let tick = 0;
+  const on = () => {
+    if (tick) return;
+    tick = requestAnimationFrame(() => {
+      tick = 0;
+      const h = document.documentElement.scrollHeight - innerHeight;
+      bar.style.transform = "scaleX(" + (h > 0 ? Math.min(1, scrollY / h) : 0) + ")";
+    });
+  };
+  addEventListener("scroll", on, { passive: true });
+  on();
+}
+
+// خلفية فضائية: نجوم متلألئة + بارالاكس + شهب. بتتوقف لو الصفحة مخفية أو الكانفس خارج الشاشة.
+function sky(cv, dense) {
+  if (!cv || !cv.getContext) return;
+  const x = cv.getContext("2d");
+  const sm = innerWidth < 700, lite = sm || (navigator.hardwareConcurrency || 4) <= 4;
+  const fine = matchMedia("(pointer:fine)").matches;
+  let w = 0, h = 0, S = [], sh = [], mx = 0, my = 0, t = 0, last = 0, raf = 0, vis = true;
+  const draw = () => {
+    x.clearRect(0, 0, w, h);
+    for (const s of S) {
+      x.globalAlpha = reduceMotion ? 0.7 : 0.35 + 0.65 * Math.abs(Math.sin(t * s.s + s.p));
+      x.fillStyle = s.c;
+      const px = (s.x + mx * s.z + w) % w, py = (s.y + my * s.z + h) % h;
+      if (s.r > 1.1) { x.beginPath(); x.arc(px, py, s.r, 0, 6.28); x.fill(); } else x.fillRect(px - s.r, py - s.r, s.r * 2, s.r * 2);
+    }
+    x.globalAlpha = 1;
+    if (reduceMotion) return;
+    if (Math.random() < 0.012 && sh.length < 2) sh.push({ x: Math.random() * w, y: Math.random() * h * 0.5, l: 0 });
+    sh = sh.filter((m) => m.l < 30);
+    for (const m of sh) {
+      m.x -= 28; m.y += 14; m.l++;
+      const g = x.createLinearGradient(m.x, m.y, m.x + 90, m.y - 45);
+      g.addColorStop(0, "rgba(255,255,255,.9)"); g.addColorStop(1, "rgba(255,255,255,0)");
+      x.strokeStyle = g; x.lineWidth = 1.6; x.beginPath(); x.moveTo(m.x, m.y); x.lineTo(m.x + 90, m.y - 45); x.stroke();
+    }
+    t += 0.033;
+  };
+  const loop = (ts) => { raf = requestAnimationFrame(loop); if (ts - last < 33) return; last = ts; draw(); };
+  const start = () => { if (!raf && !reduceMotion && vis && !document.hidden) raf = requestAnimationFrame(loop); };
+  const stop = () => { cancelAnimationFrame(raf); raf = 0; };
+  const build = () => {
+    const nw = cv.clientWidth, nh = cv.clientHeight;
+    if (!nw || !nh || (nw === w && nh === h)) return;
+    const d = Math.min(devicePixelRatio || 1, sm ? 1.5 : 2);
+    w = nw; h = nh; cv.width = w * d; cv.height = h * d; x.setTransform(d, 0, 0, d, 0, 0);
+    S = Array.from({ length: Math.min(lite ? 110 : 260, Math.floor(w * h / dense)) }, () => ({
+      x: Math.random() * w, y: Math.random() * h, r: Math.random() * 1.4 + 0.3, p: Math.random() * 6.28,
+      s: Math.random() * 1.5 + 0.4, z: Math.random() * 14 + 2, c: Math.random() < 0.12 ? "#ff6e64" : "#ffffff",
+    }));
+    draw();
+  };
+  if ("ResizeObserver" in window) new ResizeObserver(build).observe(cv); else { addEventListener("resize", build); build(); }
+  if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => { vis = e.isIntersecting; vis ? start() : stop(); }).observe(cv);
+  document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
+  if (fine && !reduceMotion) addEventListener("mousemove", (e) => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; }, { passive: true });
+  start();
+}
+
+// ميزانيات سريعة في الهيرو
+document.querySelectorAll(".quick .chip[data-b]").forEach((a) => a.addEventListener("click", () => {
+  $("budget").value = a.dataset.b; $("slider").value = a.dataset.b; render(true);
+}));
+
 const yr = $("year");
 if (yr) yr.textContent = new Date().getFullYear();
 loadPhoneImage();
+rotateWord();
+initProgress();
+(window.requestIdleCallback || ((f) => setTimeout(f, 200)))(() => sky($("sky"), innerWidth < 700 ? 16000 : 7000), { timeout: 1500 });
 tickLock();
 setInterval(tickLock, 30000);
 initReveal();

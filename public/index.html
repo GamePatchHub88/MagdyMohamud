@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0a0c14">
+<meta name="theme-color" content="#06070d">
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="اكتب ميزانيتك بالجنيه المصري وشوف أفضل الموبايلات الجديدة في السوق المصري، بأسعار حقيقية ورابط مصدر لكل موبايل.">
 <title>أفضل موبايل بسعرك | مجدي محمود مجدي</title>
@@ -16,6 +16,9 @@
 <script src="/theme.js"></script>
 </head>
 <body>
+<div id="prog" aria-hidden="true"></div>
+<canvas id="sky" aria-hidden="true"></canvas>
+<div class="nebula" aria-hidden="true"></div>
 
 <header class="nav">
   <div class="container nav-in">
@@ -46,11 +49,18 @@
     <div class="container hero-in">
       <div>
         <span class="eyebrow"><i></i> أسعار السوق المصري بالجنيه</span>
-        <h1>أفضل موبايل في <em>ميزانيتك</em></h1>
+        <h1>أفضل <em id="rot">موبايل</em> في ميزانيتك</h1>
         <p class="sub">اكتب المبلغ اللي تقدر تدفعه، وهنرتّب لك الموبايلات الجديدة من الأفضل للأقل، مع رابط المصدر وتاريخ تحديث السعر على كل موبايل.</p>
         <div class="btns">
           <a class="btn" href="#search">ابدأ البحث</a>
           <a class="btn ghost" href="#how">كيف نرتّب النتائج</a>
+        </div>
+        <div class="quick" aria-label="ميزانيات سريعة">
+          <span>جرّب ميزانية:</span>
+          <a class="chip" href="#search" data-b="10000">10,000</a>
+          <a class="chip" href="#search" data-b="15000">15,000</a>
+          <a class="chip" href="#search" data-b="20000">20,000</a>
+          <a class="chip" href="#search" data-b="30000">30,000</a>
         </div>
         <ul class="checks">
           <li>أسعار الموبايلات الجديدة من السوق المصري</li>
@@ -58,9 +68,8 @@
           <li>فلتر 5G واستبعاد النسخ الصينية</li>
         </ul>
       </div>
-      <div class="visual">
-        <i class="orb o1" aria-hidden="true"></i><i class="orb o2" aria-hidden="true"></i>
-        <div class="fl a"><small>ميزانيتك</small><b id="flBudget">20,000 جنيه</b></div>
+
+      <div class="scene">
         <div class="phone" role="img" aria-label="هاتف يعرض صورة من الإنترنت">
           <i class="notch"></i>
           <div class="screen">
@@ -73,10 +82,28 @@
             </div>
           </div>
         </div>
+
+        <div class="win" aria-live="polite">
+          <div class="wbar"><i></i><i></i><i></i><span>bsaarak.app</span></div>
+          <div class="wbody">
+            <div class="wq"><span>أفضل ترشيحات ميزانيتك</span><b id="wBudget">—</b></div>
+            <ul class="minis" id="miniList"><li class="mini empty">جارٍ تحميل الأسعار…</li></ul>
+          </div>
+        </div>
+
+        <div class="fl a"><small>ميزانيتك</small><b id="flBudget">20,000 جنيه</b></div>
         <div class="fl b"><small>موبايلات مناسبة</small><b id="flCount">—</b></div>
+        <div class="done"><b>✓</b> مرتّبة من الأفضل للأقل</div>
       </div>
     </div>
   </section>
+
+  <div class="strip" aria-label="الشركات">
+    <div class="track" id="track">
+      <span>Samsung</span><span>Xiaomi</span><span>Apple</span><span>Oppo</span><span>Realme</span><span>Honor</span><span>Infinix</span><span>Vivo</span><span>Tecno</span><span>OnePlus</span><span>Nokia</span><span>Motorola</span>
+      <span aria-hidden="true">Samsung</span><span aria-hidden="true">Xiaomi</span><span aria-hidden="true">Apple</span><span aria-hidden="true">Oppo</span><span aria-hidden="true">Realme</span><span aria-hidden="true">Honor</span><span aria-hidden="true">Infinix</span><span aria-hidden="true">Vivo</span><span aria-hidden="true">Tecno</span><span aria-hidden="true">OnePlus</span><span aria-hidden="true">Nokia</span><span aria-hidden="true">Motorola</span>
+    </div>
+  </div>
 
   <section class="stats-strip" aria-label="إحصائيات">
     <div class="container"><div class="stats-in">

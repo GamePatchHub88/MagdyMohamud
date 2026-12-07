@@ -8,7 +8,7 @@
   function apply(t) {
     root.setAttribute("data-theme", t);
     var m = document.querySelector('meta[name="theme-color"]');
-    if (m) m.setAttribute("content", t === "dark" ? "#0a0c14" : "#f4f5fb");
+    if (m) m.setAttribute("content", t === "dark" ? "#06070d" : "#f5f6fa");
     var b = document.getElementById("themeBtn");
     if (b) b.setAttribute("aria-pressed", t === "dark" ? "true" : "false");
   }
