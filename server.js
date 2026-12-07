@@ -47,7 +47,7 @@ app.use((req, res, next) => {
   res.setHeader(
     "Content-Security-Policy",
     "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; " +
-      "font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; " +
+      "font-src https://fonts.gstatic.com; img-src 'self' data: https://picsum.photos https://fastly.picsum.photos https://i.picsum.photos https://images.unsplash.com; connect-src 'self'; " +
       "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
   );
   res.setHeader("X-Content-Type-Options", "nosniff");
