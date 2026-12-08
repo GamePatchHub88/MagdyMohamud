@@ -41,7 +41,7 @@
 .check input{width:20px;height:20px;accent-color:var(--accent);flex:none;margin:0}
 
 /* ===== إحصائيات ===== */
-.a-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.a-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 .a-stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:16px 18px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .a-stat span{color:var(--muted);font-size:.84rem}
 .a-stat b{font:700 1.6rem/1.35 var(--font-display);font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -161,7 +161,7 @@ legend{font:700 .9rem var(--font-display);padding:0 8px;color:var(--accent-t)}
 
 /* ===== الهاتف ===== */
 @media(max-width:900px){
-  .a-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .a-stats{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
   .prow{grid-template-columns:auto 52px minmax(0,1fr) auto;grid-template-areas:"chk thumb info price" "meta meta meta meta" "act act act act";gap:10px 12px}
   .pact .btn{flex:1}
   .pact{width:100%}

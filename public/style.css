@@ -223,7 +223,11 @@ label,.lbl{font-weight:600;font-size:.9rem}
 .money{display:flex;align-items:center;gap:10px;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:6px 16px;background:var(--bg);transition:border-color .2s,box-shadow .2s}
 .money:focus-within{border-color:var(--accent-t);box-shadow:0 0 0 4px var(--ring)}
 .money input[type=number]{flex:1;min-width:0;width:auto;border:0;border-radius:0;background:transparent;color:var(--fg);font:700 2rem var(--font-display);padding:4px 0;outline:0;box-shadow:none;font-variant-numeric:tabular-nums}
+.money input[type=number]:focus,.money input[type=number]:focus-visible{border:0;box-shadow:none;outline:0}
+.money input[type=number]{-moz-appearance:textfield;appearance:textfield;min-height:0}
+.money input[type=number]::-webkit-outer-spin-button,.money input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .money span{color:var(--muted);font-weight:500}
+.field select,.field input[type=search],.field input[type=text]{min-height:46px;box-sizing:border-box}
 input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer}
 .row{display:flex;gap:14px;flex-wrap:wrap}
 .row .field{flex:1 1 180px}
@@ -247,6 +251,8 @@ textarea:focus{border-color:var(--accent-t);outline:0;box-shadow:0 0 0 4px var(-
 .card.top{border-color:transparent;background:linear-gradient(var(--surface),var(--surface)) padding-box,var(--grad) border-box;box-shadow:0 20px 44px -26px var(--glow)}
 .head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .name{font:600 1.05rem var(--font-display);margin:0;overflow-wrap:anywhere}
+.name{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.name .badge{margin-inline-start:0;flex:none}
 .brand{color:var(--muted);font-size:.85rem}
 .price{font:700 1.3rem var(--font-display);font-variant-numeric:tabular-nums;white-space:nowrap}
 .price small{font:400 .8rem var(--font-body);color:var(--muted)}

@@ -1,5 +1,6 @@
 "use strict";
 const path = require("path");
+const fs = require("fs");
 const crypto = require("crypto");
 const express = require("express");
 const multer = require("multer");
@@ -444,6 +445,50 @@ app.put("/api/admin/hero-image", requireAdmin, async (req, res, next) => {
 
 app.delete("/api/admin/hero-image", requireAdmin, async (req, res, next) => {
   try { await meta.deleteOne({ _id: "heroImage" }); res.json({ ok: true }); } catch (e) { next(e); }
+});
+
+/* ---------- السيو: robots و sitemap والصفحة الرئيسية بروابط مطلقة ---------- */
+// الأفضل تحدد SITE_URL في متغيرات البيئة (مثال: https://example.com). لو مش محدد بنستخدم عنوان الطلب.
+function siteOrigin(req) {
+  const env = String(process.env.SITE_URL || "").trim().replace(/\/+$/, "");
+  if (/^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(env)) return env;
+  const host = String(req.get("host") || "");
+  return /^[a-z0-9.-]+(:\d+)?$/i.test(host) ? `${req.protocol}://${host}` : "";
+}
+
+app.use(["/admin", "/admin.html", "/api/admin"], (req, res, next) => {
+  res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  next();
+});
+
+app.get("/robots.txt", (req, res) => {
+  const o = siteOrigin(req);
+  res.type("text/plain; charset=utf-8").set("Cache-Control", "public, max-age=3600").send(
+    ["User-agent: *", "Allow: /", "Disallow: /admin", "Disallow: /api/admin/", o ? `Sitemap: ${o}/sitemap.xml` : ""].filter(Boolean).join("\n") + "\n"
+  );
+});
+
+app.get("/sitemap.xml", async (req, res) => {
+  const o = siteOrigin(req);
+  let last = "";
+  try {
+    const m = await meta.findOne({ _id: "lastUpload" });
+    const d = m && (m.at || m.date);
+    if (d && !Number.isNaN(new Date(d).getTime())) last = new Date(d).toISOString().slice(0, 10);
+  } catch { /* بدون lastmod */ }
+  res.type("application/xml; charset=utf-8").set("Cache-Control", "public, max-age=3600").send(
+    '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+    `  <url><loc>${o}/</loc>${last ? `<lastmod>${last}</lastmod>` : ""}<changefreq>daily</changefreq><priority>1.0</priority></url>\n</urlset>\n`
+  );
+});
+
+// الصفحة الرئيسية: بنبدّل __SITE__ بعنوان الموقع الحقيقي عشان canonical و og و JSON-LD يبقوا روابط مطلقة
+let indexHtml = null;
+app.get(["/", "/index.html"], (req, res, next) => {
+  try {
+    if (indexHtml === null) indexHtml = fs.readFileSync(path.join(__dirname, "public", "index.html"), "utf8");
+    res.set("Cache-Control", "no-cache").type("html").send(indexHtml.replace(/__SITE__/g, siteOrigin(req)));
+  } catch (e) { next(e); }
 });
 
 /* ---------- الملفات الثابتة ---------- */
