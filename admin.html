@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#d91427">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex,nofollow">
+<title>لوحة المدير</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;700&display=swap">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/admin.css">
+<script src="/theme.js"></script>
+</head>
+<body class="adm">
+<header class="nav">
+  <div class="container nav-in">
+    <a class="logo" href="/" aria-label="بسعرك · المدير">
+      <span class="logo-mark"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="9" y="3" width="14" height="26" rx="4" stroke="currentColor" stroke-width="2.4"/><path d="M13.5 7h5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M13 20l2.5 2.5L20 17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span>بسعرك · المدير</span>
+    </a>
+    <div class="nav-end">
+      <button class="icon-btn" id="themeBtn" type="button" aria-label="تبديل الثيم">
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+      <div class="btns" id="topBtns" hidden>
+        <a class="btn ghost small" href="/" target="_blank" rel="noopener">فتح الموقع</a>
+        <button class="btn ghost small" id="logout" type="button">خروج</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="a-wrap">
+
+  <!-- تسجيل الدخول -->
+  <section class="a-login" id="loginBox" hidden>
+    <div class="a-card">
+      <div class="a-login-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 018 0v3"/></svg></div>
+      <h1>أهلاً بيك يا مدير</h1>
+      <p class="lead">اكتب كلمة السر عشان تدخل على لوحة التحكم.</p>
+      <div class="field">
+        <label for="pw">كلمة سر المدير</label>
+        <input id="pw" type="password" autocomplete="current-password">
+      </div>
+      <button class="btn" id="login" type="button">دخول</button>
+      <div class="msg bad" id="loginErr" hidden></div>
+    </div>
+  </section>
+
+  <div id="app" hidden>
+    <div class="a-title">
+      <h1>لوحة المدير</h1>
+      <p class="lead">كل حاجة في الموقع من هنا: الموبايلات والأسعار، المساحة والسرعة، وبيانات الموقع.</p>
+    </div>
+
+    <!-- التبويبات (شريط سفلي على الهاتف) -->
+    <nav class="a-tabs" id="tabs" role="tablist" aria-label="أقسام اللوحة">
+      <button class="a-tab" type="button" role="tab" data-tab="phones" aria-selected="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M10.5 18.5h3"/></svg>
+        <span>الموبايلات</span>
+      </button>
+      <button class="a-tab" type="button" role="tab" data-tab="upload" aria-selected="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 002 2h12a2 2 0 002-2v-3"/></svg>
+        <span>رفع الأسعار</span>
+      </button>
+      <button class="a-tab" type="button" role="tab" data-tab="storage" aria-selected="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/><path d="M4 11.5v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>
+        <span>المساحة والسرعة</span>
+      </button>
+      <button class="a-tab" type="button" role="tab" data-tab="site" aria-selected="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+        <span>الموقع</span>
+      </button>
+    </nav>
+
+    <!-- ========== الموبايلات ========== -->
+    <section class="a-panel" id="p-phones" role="tabpanel">
+      <div class="a-stats" id="phStats"></div>
+
+      <div class="a-card">
+        <div class="a-head">
+          <div>
+            <h2>الموبايلات</h2>
+            <span class="summary" id="count"></span>
+          </div>
+          <button class="btn" id="addPhone" type="button">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            إضافة موبايل
+          </button>
+        </div>
+
+        <div class="a-filters">
+          <div class="field grow"><label for="q">بحث</label><input id="q" type="search" autocomplete="off" placeholder="الاسم أو الشركة أو المعالج"></div>
+          <div class="field"><label for="fBrandFilter">الشركة</label><select id="fBrandFilter"><option value="">كل الشركات</option></select></div>
+          <div class="field"><label for="sortBy">الترتيب</label>
+            <select id="sortBy">
+              <option value="brand">حسب الشركة</option>
+              <option value="price-asc">السعر: الأقل أولًا</option>
+              <option value="price-desc">السعر: الأعلى أولًا</option>
+              <option value="recent">الأحدث تحديثًا</option>
+              <option value="stale">الأسعار الأقدم أولًا</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="a-bulk" id="bulkBar">
+          <label class="check"><input type="checkbox" id="selAll"><span id="selAllTxt">تحديد الكل</span></label>
+          <div class="a-bulk-act" id="bulkAct" hidden>
+            <span id="bulkCount"></span>
+            <button class="btn danger small" id="bulkDel" type="button">حذف المحدد</button>
+          </div>
+        </div>
+
+        <div class="plist" id="rows"></div>
+        <div class="a-empty" id="empty" hidden></div>
+        <button class="btn ghost" id="more" type="button" hidden></button>
+      </div>
+    </section>
+
+    <!-- ========== رفع الأسعار ========== -->
+    <section class="a-panel" id="p-upload" role="tabpanel" hidden>
+      <div class="a-card">
+        <h2>رفع ملف الأسعار</h2>
+        <p class="lead">نزّل ملف الأسعار من موبايل مصر (CSV أو JSON) وارفعه هنا. المطلوب فقط: الاسم والسعر. الباقي اختياري، والرام والتخزين بيتقروا من الرابط لو ناقصين. <a href="/api/admin/template.csv">نموذج جاهز</a></p>
+
+        <div class="step"><b>1</b><span>اختار الملف</span></div>
+        <label class="drop" id="drop" for="file">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 002 2h12a2 2 0 002-2v-3"/></svg>
+          <strong id="dropTxt">اضغط لاختيار الملف أو اسحبه هنا</strong>
+          <small>CSV أو JSON · حتى 5 ميجا</small>
+          <input id="file" type="file" accept=".csv,.json,text/csv,application/json">
+        </label>
+
+        <div class="step"><b>2</b><span>اختار طريقة الرفع</span></div>
+        <div class="modes">
+          <label class="mode"><input type="radio" name="mode" value="merge" checked><span><strong>تحديث وإضافة</strong><small>يحدّث الموجود ويضيف الجديد، ويسيب الباقي زي ما هو. (الأكثر أمانًا)</small></span></label>
+          <label class="mode"><input type="radio" name="mode" value="replace"><span><strong>استبدال كامل</strong><small>أي موبايل مش موجود في الملف بيتشال من الموقع، حتى اللي أضفته يدويًا.</small></span></label>
+        </div>
+
+        <div class="step"><b>3</b><span>افحص ثم انشر</span></div>
+        <div class="btns">
+          <button class="btn ghost" id="check" type="button" disabled>فحص الملف</button>
+          <button class="btn" id="publish" type="button" disabled>نشر على الموقع</button>
+        </div>
+        <div class="msg" id="upMsg" hidden></div>
+        <dl class="stats" id="stats" hidden></dl>
+        <div class="tablebox" id="rejBox" hidden>
+          <table><thead><tr><th>السطر</th><th>الموبايل</th><th>السبب</th></tr></thead><tbody id="rejBody"></tbody></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== المساحة والسرعة ========== -->
+    <section class="a-panel" id="p-storage" role="tabpanel" hidden>
+      <div class="a-card">
+        <div class="a-head">
+          <div><h2>مساحة التخزين</h2><span class="summary" id="stSub">بيتحمّل...</span></div>
+          <button class="btn ghost small" id="stRefresh" type="button">تحديث القياس</button>
+        </div>
+        <div id="stUsage"></div>
+      </div>
+
+      <div class="a-card">
+        <div class="a-head">
+          <div><h2>سرعة الموقع</h2><span class="summary" id="spSub"></span></div>
+        </div>
+        <div class="a-metrics" id="spGrid"></div>
+        <ul class="tips" id="spTips" hidden></ul>
+      </div>
+
+      <div class="a-card">
+        <div class="a-head">
+          <div><h2>الأشياء المخزّنة على القاعدة</h2><span class="summary" id="itSub"></span></div>
+        </div>
+        <p class="lead">كل ما هو مرفوع على القاعدة: الموبايلات والصور والإعدادات. حدّد اللي عايز تحذفه واضغط «حذف المحدد». الحذف نهائي.</p>
+        <div class="a-filters">
+          <div class="chips" id="itChips" role="group" aria-label="نوع العناصر">
+            <button class="chip" type="button" data-f="all" aria-pressed="true">الكل</button>
+            <button class="chip" type="button" data-f="phone" aria-pressed="false">موبايلات</button>
+            <button class="chip" type="button" data-f="media" aria-pressed="false">صور</button>
+            <button class="chip" type="button" data-f="meta" aria-pressed="false">إعدادات</button>
+          </div>
+          <div class="field grow"><label for="itQ" class="sr">بحث</label><input id="itQ" type="search" autocomplete="off" placeholder="ابحث في العناصر"></div>
+        </div>
+        <div class="a-bulk">
+          <label class="check"><input type="checkbox" id="itAll"><span id="itAllTxt">تحديد الكل</span></label>
+          <div class="a-bulk-act" id="itAct" hidden>
+            <span id="itSel"></span>
+            <button class="btn danger small" id="itDel" type="button">حذف المحدد</button>
+          </div>
+        </div>
+        <div class="plist items" id="itRows"></div>
+        <div class="a-empty" id="itEmpty" hidden>مفيش عناصر في التصنيف ده.</div>
+        <button class="btn ghost" id="itMore" type="button" hidden></button>
+      </div>
+    </section>
+
+    <!-- ========== الموقع ========== -->
+    <section class="a-panel" id="p-site" role="tabpanel" hidden>
+      <div class="a-card">
+        <h2>صاحب الموقع</h2>
+        <p class="lead">الاسم والصورة بيظهروا على شاشة الهاتف في أول الموقع وفي الأسفل. الصورة JPG أو PNG أو WebP، وبتتصغّر تلقائيًا قبل الرفع.</p>
+        <div class="owner-edit">
+          <span class="avatar" id="avatar"><span id="avatarInit">م</span><img id="avatarImg" alt="" hidden></span>
+          <div class="field">
+            <label for="ownerName">اسم صاحب الموقع</label>
+            <input id="ownerName" type="text" maxlength="60" autocomplete="off">
+          </div>
+        </div>
+        <div class="field">
+          <label for="ownerBio">نبذة قصيرة (تظهر في قسم «صاحب الموقع»)</label>
+          <textarea id="ownerBio" rows="3" maxlength="300"></textarea>
+        </div>
+        <div class="field">
+          <label for="photo">صورة صاحب الموقع</label>
+          <input id="photo" type="file" accept="image/jpeg,image/png,image/webp">
+        </div>
+        <div class="btns">
+          <button class="btn" id="saveOwner" type="button">حفظ الاسم والنبذة</button>
+          <button class="btn ghost" id="savePhoto" type="button" disabled>رفع الصورة</button>
+          <button class="btn danger small" id="delPhoto" type="button" hidden>حذف الصورة</button>
+        </div>
+        <div class="msg" id="ownerMsg" hidden></div>
+      </div>
+
+      <div class="a-card">
+        <h2>صورة الهاتف في أول الموقع</h2>
+        <p class="lead">ارفع صورة من جهازك (الأفضل طولية) أو الصق رابط صورة https. لو مفيش اختيار بتظهر الصورة الافتراضية.</p>
+        <div class="hero-edit">
+          <div class="hero-prev" id="heroPrev"><img id="heroPrevImg" alt="" hidden><span id="heroPrevTxt">الصورة الافتراضية</span></div>
+          <div class="hero-fields">
+            <div class="field">
+              <label for="heroFile">رفع صورة</label>
+              <input id="heroFile" type="file" accept="image/jpeg,image/png,image/webp">
+            </div>
+            <div class="field">
+              <label for="heroUrl">أو رابط صورة (https)</label>
+              <input id="heroUrl" type="text" dir="ltr" inputmode="url" placeholder="https://..." maxlength="500" autocomplete="off">
+            </div>
+          </div>
+        </div>
+        <div class="btns">
+          <button class="btn" id="saveHeroFile" type="button" disabled>رفع الصورة</button>
+          <button class="btn ghost" id="saveHeroUrl" type="button">استخدام الرابط</button>
+          <button class="btn danger small" id="delHero" type="button" hidden>الرجوع للافتراضية</button>
+        </div>
+        <div class="msg" id="heroMsg" hidden></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- نافذة إضافة / تعديل موبايل -->
+<dialog id="phoneDlg" aria-labelledby="dlgTitle">
+  <div class="dlg-head">
+    <div><h2 id="dlgTitle">إضافة موبايل</h2><span class="summary" id="dlgSub"></span></div>
+    <button class="icon-btn" id="dlgClose" type="button" aria-label="إغلاق">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div class="dlg-main">
+    <fieldset>
+      <legend>الأساسيات</legend>
+      <div class="edit-grid">
+        <div class="field"><label for="fBrand">الشركة *</label><input id="fBrand" type="text" maxlength="40" list="brandList" autocomplete="off" placeholder="مثال: سامسونج"><datalist id="brandList"></datalist></div>
+        <div class="field"><label for="fName">اسم الموبايل *</label><input id="fName" type="text" dir="ltr" maxlength="120" autocomplete="off" placeholder="Galaxy A17 5G"></div>
+        <div class="field"><label for="fPrice">السعر (جنيه) *</label><input id="fPrice" type="number" inputmode="numeric" min="500" max="1000000" step="1" placeholder="19850"></div>
+        <div class="field"><label for="fDate">تاريخ السعر</label><input id="fDate" type="date" dir="ltr"></div>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>المواصفات</legend>
+      <div class="edit-grid">
+        <div class="field"><label for="fRam">الرام (جيجا) *</label><input id="fRam" type="number" inputmode="decimal" min="1" max="64" step="any" placeholder="8"></div>
+        <div class="field"><label for="fStorage">التخزين (جيجا) *</label><input id="fStorage" type="number" inputmode="decimal" min="1" max="4096" step="any" placeholder="256"></div>
+        <div class="field"><label for="fCpu">المعالج</label><input id="fCpu" type="text" dir="ltr" maxlength="60" placeholder="Snapdragon 7s Gen 4" autocomplete="off"></div>
+        <div class="field"><label for="fCamera">الكاميرا الرئيسية (ميجابكسل)</label><input id="fCamera" type="number" inputmode="decimal" min="2" max="300" step="any" placeholder="50"></div>
+      </div>
+      <div class="edit-flags">
+        <label class="check"><input type="checkbox" id="fG5"><span>يدعم 5G</span></label>
+        <label class="check"><input type="checkbox" id="fCn"><span>نسخة صينية</span></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>الروابط والصورة</legend>
+      <div class="edit-grid">
+        <div class="field wide"><label for="fUrl">رابط الموبايل (https)</label><input id="fUrl" type="text" dir="ltr" inputmode="url" maxlength="500" autocomplete="off" placeholder="https://..."></div>
+        <div class="field wide"><label for="fImage">رابط الصورة (https)</label>
+          <div class="img-row"><input id="fImage" type="text" dir="ltr" inputmode="url" maxlength="500" autocomplete="off" placeholder="https://..."><img class="edit-prev" id="fImgPrev" alt="" hidden></div>
+        </div>
+      </div>
+    </fieldset>
+    <div class="msg" id="editMsg" hidden></div>
+  </div>
+  <div class="dlg-foot">
+    <button class="btn" id="editSave" type="button">حفظ</button>
+    <button class="btn ghost" id="editSaveNew" type="button" hidden>حفظ وإضافة آخر</button>
+    <button class="btn ghost" id="editCancel" type="button">إلغاء</button>
+  </div>
+</dialog>
+
+<!-- نافذة التأكيد -->
+<dialog id="confirmDlg" class="small-dlg" aria-labelledby="cfTitle">
+  <div class="dlg-main">
+    <h2 id="cfTitle"></h2>
+    <p class="lead" id="cfText"></p>
+  </div>
+  <div class="dlg-foot">
+    <button class="btn solid-danger" id="cfOk" type="button">تأكيد</button>
+    <button class="btn ghost" id="cfNo" type="button">إلغاء</button>
+  </div>
+</dialog>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="/admin.js"></script>
+</body>
+</html>
