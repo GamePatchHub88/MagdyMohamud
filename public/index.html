@@ -12,7 +12,7 @@
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;700&display=swap">
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css?v=3">
 <script src="/theme.js"></script>
 </head>
 <body>
@@ -51,6 +51,13 @@
         <span class="eyebrow"><i></i> أسعار السوق المصري بالجنيه</span>
         <h1>أفضل <em id="rot">موبايل</em> في ميزانيتك</h1>
         <p class="sub">اكتب المبلغ اللي تقدر تدفعه، وهنرتّب لك الموبايلات الجديدة من الأفضل للأقل، مع رابط المصدر وتاريخ تحديث السعر على كل موبايل.</p>
+        <div class="hero-search" role="search" aria-label="بحث سريع بالميزانية">
+          <label for="heroBudget">اكتب ميزانيتك بالجنيه</label>
+          <div class="hs-row">
+            <input id="heroBudget" type="number" inputmode="numeric" min="5000" max="150000" step="500" placeholder="مثال: 20000" autocomplete="off">
+            <button class="btn" id="heroGo" type="button">اعرض أفضل موبايل</button>
+          </div>
+        </div>
         <div class="btns">
           <a class="btn" href="#search">ابدأ البحث</a>
           <a class="btn ghost" href="#how">كيف نرتّب النتائج</a>
@@ -133,6 +140,7 @@
             <button class="chip" data-k="g5" type="button" aria-pressed="false">5G فقط</button>
             <button class="chip" data-k="nocn" type="button" aria-pressed="true">استبعاد النسخ الصينية</button>
           </div>
+          <button class="chip reset" id="resetFlt" type="button">مسح الفلاتر</button>
           <div class="row">
             <div class="field"><label for="brand">الشركة</label><select id="brand"><option value="">كل الشركات</option></select></div>
             <div class="field"><label for="min">أقل سعر يظهر</label>
@@ -258,9 +266,12 @@
       <p class="note" id="note"></p>
       <span class="copy">© <span id="year"></span> <span class="ownerName">مجدي محمود مجدي</span></span>
     </div>
+    <p class="devline">جميع الحقوق محفوظة للمطور <strong>محمد أحمد حلمي</strong></p>
   </div>
 </footer>
 
-<script src="/app.js"></script>
+<a class="to-top" id="toTop" href="#top" aria-label="العودة لأعلى الصفحة" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></a>
+
+<script src="/app.js?v=3"></script>
 </body>
 </html>

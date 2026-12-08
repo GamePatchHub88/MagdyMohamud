@@ -447,7 +447,11 @@ app.delete("/api/admin/hero-image", requireAdmin, async (req, res, next) => {
 });
 
 /* ---------- الملفات الثابتة ---------- */
-app.use(express.static(path.join(__dirname, "public"), { extensions: ["html"] }));
+// no-cache: المتصفح يتأكد من النسخة الجديدة في كل مرة (بيستخدم ETag فمفيش تحميل زيادة لو مفيش تغيير)
+app.use(express.static(path.join(__dirname, "public"), {
+  extensions: ["html"],
+  setHeaders: (res, file) => { if (/\.(html|js|css)$/.test(file)) res.setHeader("Cache-Control", "no-cache"); },
+}));
 
 app.use((err, req, res, next) => {
   if (err instanceof multer.MulterError) return res.status(400).json({ error: err.code === "LIMIT_FILE_SIZE" ? "الملف أكبر من 5 ميجا" : "مشكلة في رفع الملف" });

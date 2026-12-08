@@ -389,6 +389,40 @@ document.querySelectorAll(".quick .chip[data-b]").forEach((a) => a.addEventListe
   $("budget").value = a.dataset.b; $("slider").value = a.dataset.b; render(true);
 }));
 
+// بحث سريع من الهيرو: اكتب الميزانية واضغط، ينقلك للنتائج
+(function () {
+  const hb = $("heroBudget"), go = $("heroGo");
+  if (!hb || !go) return;
+  const run = () => {
+    const v = Number(hb.value);
+    if (!v) { hb.focus(); return; }
+    const b = Math.min(150000, Math.max(5000, v));
+    hb.value = b; $("budget").value = b; $("slider").value = b;
+    render(true);
+    $("search").scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  go.addEventListener("click", run);
+  hb.addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
+})();
+
+// مسح الفلاتر: يرجّع الوضع الافتراضي
+const resetBtn = $("resetFlt");
+if (resetBtn) resetBtn.addEventListener("click", () => {
+  flt.g5 = false; flt.nocn = true;
+  $("flt").querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(!!flt[c.dataset.k])));
+  $("brand").value = ""; $("min").value = "0.8";
+  render(true);
+});
+
+// زر العودة لأعلى
+(function () {
+  const t = $("toTop");
+  if (!t) return;
+  const sync = () => { t.hidden = window.scrollY < 700; };
+  window.addEventListener("scroll", sync, { passive: true });
+  sync();
+})();
+
 const yr = $("year");
 if (yr) yr.textContent = new Date().getFullYear();
 loadPhoneImage();

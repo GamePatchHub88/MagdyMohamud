@@ -2,10 +2,11 @@
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Number(n).toLocaleString("en-US");
 const H = { "X-Requested-With": "admin" };
+const PAGE = 40;
 
 function el(tag, text, cls) {
   const e = document.createElement(tag);
-  if (text !== undefined) e.textContent = text;
+  if (text !== undefined && text !== null) e.textContent = text;
   if (cls) e.className = cls;
   return e;
 }
@@ -14,6 +15,23 @@ function say(node, text, kind) {
   node.textContent = text || "";
   node.className = "msg " + (kind || "");
 }
+function toast(text, kind) {
+  const t = el("div", text, "toast " + (kind || ""));
+  $("toasts").appendChild(t);
+  setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 320); }, 3800);
+}
+// عزل الأرقام اللاتينية عشان الوحدة ما تتقلبش قدام الرقم في الصفحة العربية
+const iso = (t) => "\u2066" + t + "\u2069";
+function fmtBytes(b) {
+  if (!Number.isFinite(b)) return "—";
+  const u = ["B", "KB", "MB", "GB"];
+  let i = 0;
+  while (b >= 1024 && i < 3) { b /= 1024; i++; }
+  return iso((i ? (b >= 100 ? b.toFixed(0) : b.toFixed(1)) : Math.round(b)) + " " + u[i]);
+}
+const ms = (v) => iso((v < 10 ? v.toFixed(1) : Math.round(v)) + " ms");
+const todayStr = () => new Date().toISOString().slice(0, 10);
+const isHttps = (v) => /^https:\/\/\S+$/i.test(v || "");
 
 async function api(url, opts = {}) {
   const res = await fetch(url, { ...opts, headers: { ...H, ...(opts.headers || {}) } });
@@ -22,232 +40,304 @@ async function api(url, opts = {}) {
   if (!res.ok) { const e = new Error(data.error || "حصل خطأ"); e.data = data; throw e; }
   return data;
 }
+const jsonOpts = (method, body) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+/* ---------- نافذة تأكيد ---------- */
+function ask(title, text, okLabel) {
+  const d = $("confirmDlg");
+  if (typeof d.showModal !== "function") return Promise.resolve(window.confirm(title + "\n" + text));
+  return new Promise((resolve) => {
+    $("cfTitle").textContent = title;
+    $("cfText").textContent = text;
+    $("cfOk").textContent = okLabel || "تأكيد";
+    d.returnValue = "";
+    d.addEventListener("close", () => resolve(d.returnValue === "ok"), { once: true });
+    d.showModal();
+  });
+}
+$("cfOk").addEventListener("click", () => $("confirmDlg").close("ok"));
+$("cfNo").addEventListener("click", () => $("confirmDlg").close("no"));
+// الضغط على الخلفية يقفل النافذة
+["phoneDlg", "confirmDlg"].forEach((id) => {
+  $(id).addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+});
+
+/* ---------- الدخول والتبويبات ---------- */
+const TABS = ["phones", "upload", "storage", "site"];
+function showTab(name, keepScroll) {
+  if (!TABS.includes(name)) name = "phones";
+  TABS.forEach((t) => {
+    $("p-" + t).hidden = t !== name;
+    document.querySelector('[data-tab="' + t + '"]').setAttribute("aria-selected", String(t === name));
+  });
+  history.replaceState(null, "", "#" + name);
+  if (name === "storage") loadStorage();
+  if (!keepScroll) window.scrollTo({ top: 0, behavior: "smooth" });
+}
+$("tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-tab]");
+  if (b) showTab(b.dataset.tab);
+});
+window.addEventListener("hashchange", () => { if (!$("app").hidden) showTab(location.hash.slice(1), true); });
 
 function showLogin() {
   $("app").hidden = true; $("topBtns").hidden = true; $("loginBox").hidden = false;
 }
 function showApp() {
   $("loginBox").hidden = true; $("app").hidden = false; $("topBtns").hidden = false;
+  showTab(location.hash.slice(1), true);
   loadOwner();
   loadPhones();
 }
-
 $("login").addEventListener("click", async () => {
+  $("login").disabled = true;
   try {
-    await api("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: $("pw").value }) });
+    await api("/api/admin/login", jsonOpts("POST", { password: $("pw").value }));
     $("pw").value = ""; say($("loginErr"), ""); showApp();
   } catch (e) { say($("loginErr"), e.message, "bad"); }
+  finally { $("login").disabled = false; }
 });
 $("pw").addEventListener("keydown", (e) => { if (e.key === "Enter") $("login").click(); });
 $("logout").addEventListener("click", async () => { await api("/api/admin/logout", { method: "POST" }).catch(() => {}); showLogin(); });
 
-/* صاحب الموقع: الاسم والصورة */
-let ownerHasPhoto = false;
-function paintAvatar(name, src) {
-  $("avatarInit").textContent = [...name][0] || "م";
-  const img = $("avatarImg");
-  img.hidden = !src;
-  if (src) { img.src = src; img.alt = name; } else img.removeAttribute("src");
-}
-async function loadOwner() {
-  try {
-    const o = await api("/api/admin/owner");
-    ownerHasPhoto = o.hasPhoto;
-    $("ownerName").value = o.name; $("ownerBio").value = o.bio || "";
-    $("delPhoto").hidden = !o.hasPhoto;
-    paintAvatar(o.name, o.hasPhoto ? "/api/owner-photo?v=" + o.photoV : "");
-    paintHero(o);
-  } catch { /* api() بيعرض شاشة الدخول عند الحاجة */ }
-}
-$("saveOwner").addEventListener("click", async () => {
-  try {
-    const r = await api("/api/admin/owner", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: $("ownerName").value, bio: $("ownerBio").value }) });
-    say($("ownerMsg"), "تم الحفظ: " + r.name, "ok");
-    loadOwner();
-  } catch (e) { say($("ownerMsg"), e.message, "bad"); }
-});
+/* ================= الموبايلات ================= */
+let allPhones = [], lastUpload = null, editingId = null, shown = PAGE;
+const sel = new Set();
 
-/* صورة الهاتف في الهيرو */
-function paintHero(o) {
-  const src = o.hero === "file" ? "/api/hero-image?v=" + o.heroV : o.hero === "url" ? o.heroUrl : "";
-  const img = $("heroPrevImg");
-  img.hidden = !src; $("heroPrevTxt").hidden = !!src;
-  if (src) img.src = src; else img.removeAttribute("src");
-  $("delHero").hidden = !o.hero;
-  if (o.hero === "url") $("heroUrl").value = o.heroUrl;
-}
-$("heroFile").addEventListener("change", () => {
-  const f = $("heroFile").files[0];
-  $("saveHeroFile").disabled = !f;
-  if (!f) return;
-  const r = new FileReader();
-  r.onload = () => { const img = $("heroPrevImg"); img.src = String(r.result); img.hidden = false; $("heroPrevTxt").hidden = true; };
-  r.readAsDataURL(f);
-});
-$("saveHeroFile").addEventListener("click", async () => {
-  const f = $("heroFile").files[0];
-  if (!f) return;
-  $("saveHeroFile").disabled = true;
-  try {
-    const blob = await shrink(f);
-    const fd = new FormData();
-    fd.append("image", blob, "hero.jpg");
-    await api("/api/admin/hero-image", { method: "POST", body: fd });
-    $("heroFile").value = ""; $("heroUrl").value = "";
-    say($("heroMsg"), "تم رفع الصورة. هتظهر في الهيرو خلال نصف دقيقة تقريبًا.", "ok");
-    loadOwner();
-  } catch (e) { say($("heroMsg"), e.message, "bad"); $("saveHeroFile").disabled = false; }
-});
-$("saveHeroUrl").addEventListener("click", async () => {
-  try {
-    await api("/api/admin/hero-image", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: $("heroUrl").value }) });
-    say($("heroMsg"), "تم حفظ الرابط. لو الصورة ما ظهرتش في الهيرو تأكد إن الرابط مباشر لصورة.", "ok");
-    loadOwner();
-  } catch (e) { say($("heroMsg"), e.message, "bad"); }
-});
-$("delHero").addEventListener("click", async () => {
-  const b = $("delHero");
-  if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "تأكيد؟"; return; }
-  b.dataset.sure = ""; b.textContent = "الرجوع للافتراضية";
-  try { await api("/api/admin/hero-image", { method: "DELETE" }); $("heroUrl").value = ""; say($("heroMsg"), "رجعت الصورة الافتراضية.", "ok"); loadOwner(); }
-  catch (e) { say($("heroMsg"), e.message, "bad"); }
-});
+const PHONE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M10.5 18.5h3"/></svg>';
+const daysOld = (d) => (d ? (Date.now() - new Date(d).getTime()) / 864e5 : Infinity);
 
-// تصغير الصورة في المتصفح (حد أقصى 900px) عشان صور الموبايل الكبيرة ما تتخطاش حد الرفع
-async function shrink(file) {
-  try {
-    const bmp = await createImageBitmap(file);
-    const k = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
-    const c = document.createElement("canvas");
-    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
-    const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.86));
-    return blob || file;
-  } catch { return file; }
-}
-$("photo").addEventListener("change", () => {
-  const f = $("photo").files[0];
-  $("savePhoto").disabled = !f;
-  if (!f) return;
-  const r = new FileReader();
-  r.onload = () => paintAvatar($("ownerName").value, String(r.result));
-  r.readAsDataURL(f);
-});
-$("savePhoto").addEventListener("click", async () => {
-  const f = $("photo").files[0];
-  if (!f) return;
-  $("savePhoto").disabled = true;
-  try {
-    const blob = await shrink(f);
-    const fd = new FormData();
-    fd.append("photo", blob, "owner.jpg");
-    await api("/api/admin/owner-photo", { method: "POST", body: fd });
-    $("photo").value = "";
-    say($("ownerMsg"), "تم رفع الصورة. هتظهر في الموقع خلال نصف دقيقة تقريبًا.", "ok");
-    loadOwner();
-  } catch (e) { say($("ownerMsg"), e.message, "bad"); $("savePhoto").disabled = false; }
-});
-$("delPhoto").addEventListener("click", async () => {
-  const b = $("delPhoto");
-  if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "تأكيد الحذف؟"; return; }
-  b.dataset.sure = ""; b.textContent = "حذف الصورة";
-  try { await api("/api/admin/owner-photo", { method: "DELETE" }); say($("ownerMsg"), "تم حذف الصورة.", "ok"); loadOwner(); }
-  catch (e) { say($("ownerMsg"), e.message, "bad"); }
-});
-
-/* قائمة الموبايلات: بحث + تعديل + حذف */
-let allPhones = [], lastUpload = null, editingId = null;
-const todayStr = () => new Date().toISOString().slice(0, 10);
-
-function renderPhones() {
-  const q = $("q").value.trim().toLowerCase();
-  const list = q ? allPhones.filter((p) => `${p.brand} ${p.name} ${p.cpu || ""}`.toLowerCase().includes(q)) : allPhones;
-  $("count").textContent = (q ? fmt(list.length) + " من " : "") + fmt(allPhones.length) + " موبايل" + (lastUpload?.at ? " · آخر رفع: " + new Date(lastUpload.at).toLocaleString("ar-EG") : "");
-  const body = $("rows");
-  body.replaceChildren();
-  list.forEach((p) => {
-    const tr = el("tr");
-    if (p.id === editingId) tr.className = "is-editing";
-    [p.brand, p.name].forEach((t) => tr.appendChild(el("td", t)));
-    tr.appendChild(el("td", fmt(p.price), "num"));
-    tr.appendChild(el("td", `${fmt(p.ram)} / ${fmt(p.storage)}`, "num"));
-    tr.appendChild(el("td", p.cpu || "—"));
-    tr.appendChild(el("td", Number.isFinite(p.camera) ? fmt(p.camera) + " MP" : "—", "num"));
-    tr.appendChild(el("td", p.g5 ? "نعم" : "—"));
-    tr.appendChild(el("td", p.priceDate || "—", "num"));
-    const td = el("td", undefined, "row-actions");
-    const edit = el("button", "تعديل", "btn ghost small");
-    edit.type = "button";
-    edit.addEventListener("click", () => openEdit(p));
-    const del = el("button", "حذف", "btn danger small");
-    del.type = "button";
-    del.addEventListener("click", async () => {
-      if (del.dataset.sure !== "1") { del.dataset.sure = "1"; del.textContent = "تأكيد الحذف؟"; return; }
-      try {
-        await api("/api/admin/phones/" + encodeURIComponent(p.id), { method: "DELETE" });
-        if (editingId === p.id) closeEdit();
-        loadPhones();
-      } catch (e) { say($("upMsg"), e.message, "bad"); }
-    });
-    td.append(edit, del); tr.appendChild(td); body.appendChild(tr);
+function paintStats() {
+  const box = $("phStats");
+  box.replaceChildren();
+  const n = allPhones.length;
+  const brands = new Set(allPhones.map((p) => p.brand)).size;
+  const avg = n ? Math.round(allPhones.reduce((a, p) => a + p.price, 0) / n) : 0;
+  const stale = allPhones.filter((p) => daysOld(p.priceDate) > 30).length;
+  const last = lastUpload?.at ? new Date(lastUpload.at).toLocaleDateString("ar-EG") : "—";
+  [
+    ["عدد الموبايلات", fmt(n), "آخر رفع: " + last, ""],
+    ["عدد الشركات", fmt(brands), "", ""],
+    ["متوسط السعر", fmt(avg), "جنيه مصري", ""],
+    ["أسعار قديمة", fmt(stale), "أكتر من 30 يوم", stale ? "warn" : ""],
+  ].forEach(([k, v, sub, cls]) => {
+    const d = el("div", undefined, "a-stat " + cls);
+    d.append(el("span", k), el("b", v));
+    if (sub) d.appendChild(el("small", sub));
+    box.appendChild(d);
   });
 }
+
+function paintBrands() {
+  const brands = [...new Set(allPhones.map((p) => p.brand))].sort((a, b) => a.localeCompare(b, "ar"));
+  const f = $("fBrandFilter"), cur = f.value;
+  f.replaceChildren(new Option("كل الشركات", ""));
+  brands.forEach((b) => f.appendChild(new Option(b, b)));
+  f.value = brands.includes(cur) ? cur : "";
+  const dl = $("brandList");
+  dl.replaceChildren();
+  brands.forEach((b) => { const o = document.createElement("option"); o.value = b; dl.appendChild(o); });
+}
+
+function filtered() {
+  const q = $("q").value.trim().toLowerCase(), b = $("fBrandFilter").value;
+  let list = allPhones.filter((p) => (!b || p.brand === b) && (!q || `${p.brand} ${p.name} ${p.cpu || ""}`.toLowerCase().includes(q)));
+  const by = $("sortBy").value;
+  const cmp = {
+    brand: (x, y) => x.brand.localeCompare(y.brand, "ar") || x.price - y.price,
+    "price-asc": (x, y) => x.price - y.price,
+    "price-desc": (x, y) => y.price - x.price,
+    recent: (x, y) => String(y.priceDate || "").localeCompare(String(x.priceDate || "")),
+    stale: (x, y) => String(x.priceDate || "").localeCompare(String(y.priceDate || "")),
+  }[by];
+  return list.sort(cmp);
+}
+
+function row(p) {
+  const r = el("article", undefined, "prow" + (sel.has(p.id) ? " sel" : "") + (p.id === editingId ? " is-editing" : ""));
+  const cb = document.createElement("input");
+  cb.type = "checkbox"; cb.className = "chk"; cb.checked = sel.has(p.id);
+  cb.setAttribute("aria-label", "تحديد " + p.name);
+  cb.addEventListener("change", () => { cb.checked ? sel.add(p.id) : sel.delete(p.id); r.classList.toggle("sel", cb.checked); paintBulk(); });
+
+  const th = el("div", undefined, "pthumb");
+  if (isHttps(p.image)) {
+    const img = document.createElement("img");
+    img.src = p.image; img.alt = ""; img.loading = "lazy"; img.referrerPolicy = "no-referrer";
+    img.addEventListener("error", () => { th.replaceChildren(); th.insertAdjacentHTML("beforeend", PHONE_ICON); });
+    th.appendChild(img);
+  } else th.insertAdjacentHTML("beforeend", PHONE_ICON);
+
+  const info = el("div", undefined, "pinfo");
+  info.append(el("b", p.name), el("span", p.brand));
+
+  const price = el("div", fmt(p.price), "pprice");
+  price.appendChild(el("small", "ج.م"));
+
+  const meta = el("div", undefined, "pmeta");
+  meta.appendChild(el("span", `${fmt(p.ram)}GB / ${fmt(p.storage)}GB`, "tag"));
+  if (p.cpu) meta.appendChild(el("span", p.cpu, "tag"));
+  if (Number.isFinite(p.camera)) meta.appendChild(el("span", fmt(p.camera) + " MP", "tag"));
+  if (p.g5) meta.appendChild(el("span", "5G", "tag ok"));
+  if (p.cn) meta.appendChild(el("span", "صيني", "tag violet"));
+  const old = daysOld(p.priceDate);
+  meta.appendChild(el("span", p.priceDate || "بدون تاريخ", "tag" + (old > 60 ? " bad" : old > 30 ? " warn" : "")));
+
+  const act = el("div", undefined, "pact");
+  const edit = el("button", "تعديل", "btn ghost small"); edit.type = "button";
+  edit.addEventListener("click", () => openPhone(p));
+  const del = el("button", "حذف", "btn danger small"); del.type = "button";
+  del.addEventListener("click", async () => {
+    if (!(await ask("حذف الموبايل؟", `هيتحذف «${p.brand} ${p.name}» من الموقع نهائيًا.`, "حذف"))) return;
+    try {
+      await api("/api/admin/phones/" + encodeURIComponent(p.id), { method: "DELETE" });
+      sel.delete(p.id);
+      toast("تم حذف الموبايل");
+      loadPhones();
+    } catch (e) { toast(e.message, "bad"); }
+  });
+  act.append(edit, del);
+  r.append(cb, th, info, price, meta, act);
+  return r;
+}
+
+function renderPhones() {
+  const list = filtered();
+  $("count").textContent = (list.length !== allPhones.length ? fmt(list.length) + " من " : "") + fmt(allPhones.length) + " موبايل";
+  const box = $("rows");
+  box.replaceChildren(...list.slice(0, shown).map(row));
+  $("empty").hidden = list.length > 0;
+  $("empty").textContent = allPhones.length ? "مفيش نتائج للبحث ده." : "لسه مفيش موبايلات. اضغط «إضافة موبايل» أو ارفع ملف أسعار.";
+  $("more").hidden = list.length <= shown;
+  $("more").textContent = "عرض المزيد (" + fmt(list.length - shown) + " متبقي)";
+  paintBulk();
+}
+
+function paintBulk() {
+  const list = filtered();
+  const n = [...sel].filter((id) => allPhones.some((p) => p.id === id)).length;
+  $("bulkAct").hidden = n === 0;
+  $("bulkCount").textContent = fmt(n) + " محدد";
+  const inList = list.filter((p) => sel.has(p.id)).length;
+  $("selAll").checked = list.length > 0 && inList === list.length;
+  $("selAll").indeterminate = inList > 0 && inList < list.length;
+  $("selAllTxt").textContent = "تحديد كل النتائج (" + fmt(list.length) + ")";
+}
+$("selAll").addEventListener("change", () => {
+  const on = $("selAll").checked;
+  filtered().forEach((p) => (on ? sel.add(p.id) : sel.delete(p.id)));
+  renderPhones();
+});
+$("more").addEventListener("click", () => { shown += PAGE; renderPhones(); });
+["q", "fBrandFilter", "sortBy"].forEach((id) => $(id).addEventListener("input", () => { shown = PAGE; renderPhones(); }));
+
+async function deleteKeys(keys) {
+  let n = 0;
+  for (let i = 0; i < keys.length; i += 300) {
+    const r = await api("/api/admin/items/delete", jsonOpts("POST", { items: keys.slice(i, i + 300) }));
+    n += r.deleted;
+  }
+  return n;
+}
+$("bulkDel").addEventListener("click", async () => {
+  const ids = [...sel].filter((id) => allPhones.some((p) => p.id === id));
+  if (!ids.length) return;
+  if (!(await ask("حذف " + fmt(ids.length) + " موبايل؟", "هيتحذفوا من الموقع نهائيًا ومينفعش يرجعوا.", "حذف الكل"))) return;
+  try {
+    const n = await deleteKeys(ids.map((id) => "phone:" + id));
+    ids.forEach((id) => sel.delete(id));
+    toast("تم حذف " + fmt(n) + " موبايل");
+    loadPhones();
+  } catch (e) { toast(e.message, "bad"); }
+});
 
 async function loadPhones() {
   try {
     const { phones, last } = await api("/api/admin/phones");
     allPhones = phones; lastUpload = last;
-    renderPhones();
+    [...sel].forEach((id) => { if (!phones.some((p) => p.id === id)) sel.delete(id); });
+    paintStats(); paintBrands(); renderPhones();
   } catch { /* لو الجلسة انتهت، api() بيعرض شاشة الدخول */ }
 }
-$("q").addEventListener("input", renderPhones);
 
+/* ---------- نافذة الإضافة والتعديل ---------- */
 const F = { brand: "fBrand", name: "fName", price: "fPrice", ram: "fRam", storage: "fStorage", cpu: "fCpu", camera: "fCamera", priceDate: "fDate", url: "fUrl", image: "fImage" };
 function paintEditImg() {
   const v = $("fImage").value.trim(), img = $("fImgPrev");
-  const ok = /^https:\/\/\S+$/i.test(v);
-  img.hidden = !ok;
-  if (ok) img.src = v; else img.removeAttribute("src");
+  img.hidden = !isHttps(v);
+  if (isHttps(v)) img.src = v; else img.removeAttribute("src");
 }
-function openEdit(p) {
-  editingId = p.id;
-  Object.entries(F).forEach(([k, id]) => { $(id).value = p[k] ?? ""; });
-  $("fG5").checked = !!p.g5; $("fCn").checked = !!p.cn;
-  $("editTitle").textContent = p.brand + " · " + p.name;
+function fillForm(p, keepBrand) {
+  const brand = keepBrand ? $("fBrand").value : "";
+  Object.entries(F).forEach(([k, id]) => { $(id).value = p ? (p[k] ?? "") : ""; });
+  if (!p) { $("fDate").value = todayStr(); $("fBrand").value = brand; }
+  $("fG5").checked = !!p?.g5; $("fCn").checked = !!p?.cn;
   say($("editMsg"), "");
   paintEditImg();
-  $("editBox").hidden = false;
-  $("editBox").scrollIntoView({ behavior: "smooth", block: "start" });
-  $("fPrice").focus({ preventScroll: true });
+}
+function openPhone(p) {
+  editingId = p ? p.id : null;
+  fillForm(p || null);
+  $("dlgTitle").textContent = p ? "تعديل موبايل" : "إضافة موبايل جديد";
+  $("dlgSub").textContent = p ? p.brand + " · " + p.name : "الحقول اللي عليها * مطلوبة، والباقي اختياري";
+  $("editSaveNew").hidden = !!p;
+  $("editSave").textContent = p ? "حفظ التعديل" : "إضافة الموبايل";
+  $("phoneDlg").showModal();
+  (p ? $("fPrice") : $("fBrand")).focus({ preventScroll: true });
   renderPhones();
 }
-function closeEdit() { editingId = null; $("editBox").hidden = true; renderPhones(); }
-$("editCancel").addEventListener("click", closeEdit);
+function closePhone() { if ($("phoneDlg").open) $("phoneDlg").close(); }
+$("phoneDlg").addEventListener("close", () => { editingId = null; renderPhones(); });
+$("addPhone").addEventListener("click", () => openPhone(null));
+$("editCancel").addEventListener("click", closePhone);
+$("dlgClose").addEventListener("click", closePhone);
 $("fImage").addEventListener("input", paintEditImg);
-// تغيير السعر يحدّث تاريخ السعر لليوم (ممكن تعدّله بعدها)
 $("fPrice").addEventListener("input", () => { $("fDate").value = todayStr(); });
-$("editSave").addEventListener("click", async () => {
-  if (!editingId) return;
+$("phoneDlg").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT" && e.target.type !== "checkbox") { e.preventDefault(); $("editSave").click(); } });
+
+async function savePhone(again) {
   const body = { g5: $("fG5").checked, cn: $("fCn").checked };
   Object.entries(F).forEach(([k, id]) => { body[k] = $(id).value; });
-  $("editSave").disabled = true;
+  $("editSave").disabled = $("editSaveNew").disabled = true;
   try {
-    const r = await api("/api/admin/phones/" + encodeURIComponent(editingId), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const i = allPhones.findIndex((x) => x.id === editingId);
-    if (i >= 0) allPhones[i] = r.phone;
-    $("editTitle").textContent = r.phone.brand + " · " + r.phone.name;
-    say($("editMsg"), "تم الحفظ. التغيير هيظهر للزوار خلال دقيقة تقريبًا.", "ok");
-    renderPhones();
-  } catch (e) { say($("editMsg"), e.message, "bad"); }
-  finally { $("editSave").disabled = false; }
-});
+    if (editingId) {
+      const r = await api("/api/admin/phones/" + encodeURIComponent(editingId), jsonOpts("PUT", body));
+      const i = allPhones.findIndex((x) => x.id === editingId);
+      if (i >= 0) allPhones[i] = r.phone;
+      toast("تم حفظ التعديل. هيظهر للزوار خلال دقيقة تقريبًا.");
+      closePhone();
+    } else {
+      const r = await api("/api/admin/phones", jsonOpts("POST", body));
+      allPhones.push(r.phone);
+      toast("تمت إضافة «" + r.phone.name + "»");
+      if (again) { fillForm(null, true); $("fName").focus(); } else closePhone();
+    }
+    paintStats(); paintBrands(); renderPhones();
+  } catch (e) { say($("editMsg"), e.message, "bad"); $("editMsg").scrollIntoView({ block: "nearest" }); }
+  finally { $("editSave").disabled = $("editSaveNew").disabled = false; }
+}
+$("editSave").addEventListener("click", () => savePhone(false));
+$("editSaveNew").addEventListener("click", () => savePhone(true));
 
-/* رفع الملف: فحص أولًا ثم نشر */
+/* ================= رفع الأسعار ================= */
 let checked = false;
 const mode = () => document.querySelector('input[name="mode"]:checked').value;
 function resetCheck() { checked = false; $("publish").disabled = true; $("stats").hidden = true; $("rejBox").hidden = true; say($("upMsg"), ""); }
-$("file").addEventListener("change", () => { resetCheck(); $("check").disabled = !$("file").files[0]; });
+function onFile() {
+  resetCheck();
+  const f = $("file").files[0];
+  $("check").disabled = !f;
+  $("dropTxt").textContent = f ? f.name + " · " + fmtBytes(f.size) : "اضغط لاختيار الملف أو اسحبه هنا";
+}
+$("file").addEventListener("change", onFile);
 document.querySelectorAll('input[name="mode"]').forEach((r) => r.addEventListener("change", resetCheck));
+["dragenter", "dragover"].forEach((ev) => $("drop").addEventListener(ev, (e) => { e.preventDefault(); $("drop").classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => $("drop").addEventListener(ev, (e) => { e.preventDefault(); $("drop").classList.remove("over"); }));
+$("drop").addEventListener("drop", (e) => {
+  const f = e.dataTransfer?.files?.[0];
+  if (!f) return;
+  try { const dt = new DataTransfer(); dt.items.add(f); $("file").files = dt.files; onFile(); } catch { toast("اختار الملف بالضغط على المربع", "bad"); }
+});
 
 function showSummary(r) {
   const dl = $("stats");
@@ -265,16 +355,13 @@ function showSummary(r) {
   });
   $("rejBox").hidden = !(r.rejected && r.rejected.length);
 }
-
-async function send(dry) {
-  const f = $("file").files[0];
+function send(dry) {
   const fd = new FormData();
   fd.append("mode", mode());
   fd.append("dry", dry ? "1" : "0");
-  fd.append("file", f);
+  fd.append("file", $("file").files[0]);
   return api("/api/admin/upload", { method: "POST", body: fd });
 }
-
 $("check").addEventListener("click", async () => {
   $("check").disabled = true;
   try {
@@ -282,25 +369,306 @@ $("check").addEventListener("click", async () => {
     showSummary(r);
     checked = true;
     $("publish").disabled = false;
-    say($("upMsg"), "الملف سليم. راجع الأرقام وبعدين اضغط \"نشر على الموقع\".", "ok");
+    say($("upMsg"), "الملف سليم. راجع الأرقام وبعدين اضغط «نشر على الموقع».", "ok");
   } catch (e) {
     if (e.data?.rejected) showSummary({ total: 0, added: 0, updated: 0, removed: 0, rejectedCount: e.data.rejected.length, rejected: e.data.rejected });
     say($("upMsg"), e.message, "bad");
   } finally { $("check").disabled = !$("file").files[0]; }
 });
-
 $("publish").addEventListener("click", async () => {
   if (!checked) return;
+  if (mode() === "replace" && !(await ask("استبدال كامل؟", "أي موبايل مش موجود في الملف هيتشال من الموقع، حتى اللي أضفته يدويًا.", "نشر واستبدال"))) return;
   $("publish").disabled = true; $("check").disabled = true;
   try {
     const r = await send(false);
     showSummary(r);
     say($("upMsg"), `تم النشر: ${fmt(r.added)} جديد، ${fmt(r.updated)} اتحدّث، ${fmt(r.removed)} اتشال.`, "ok");
-    $("file").value = ""; checked = false;
+    toast("تم نشر الأسعار على الموقع");
+    $("file").value = ""; $("dropTxt").textContent = "اضغط لاختيار الملف أو اسحبه هنا"; checked = false;
     loadPhones();
   } catch (e) {
     say($("upMsg"), e.message, "bad"); $("publish").disabled = false;
   } finally { $("check").disabled = !$("file").files[0]; }
 });
+
+/* ================= صاحب الموقع وصورة الهيرو ================= */
+function paintAvatar(name, src) {
+  $("avatarInit").textContent = [...name][0] || "م";
+  const img = $("avatarImg");
+  img.hidden = !src;
+  if (src) { img.src = src; img.alt = name; } else img.removeAttribute("src");
+}
+function paintHero(o) {
+  const src = o.hero === "file" ? "/api/hero-image?v=" + o.heroV : o.hero === "url" ? o.heroUrl : "";
+  const img = $("heroPrevImg");
+  img.hidden = !src; $("heroPrevTxt").hidden = !!src;
+  if (src) img.src = src; else img.removeAttribute("src");
+  $("delHero").hidden = !o.hero;
+  if (o.hero === "url") $("heroUrl").value = o.heroUrl;
+}
+async function loadOwner() {
+  try {
+    const o = await api("/api/admin/owner");
+    $("ownerName").value = o.name; $("ownerBio").value = o.bio || "";
+    $("delPhoto").hidden = !o.hasPhoto;
+    paintAvatar(o.name, o.hasPhoto ? "/api/owner-photo?v=" + o.photoV : "");
+    paintHero(o);
+  } catch { /* api() بيعرض شاشة الدخول عند الحاجة */ }
+}
+// تصغير الصورة في المتصفح (حد أقصى 900px) عشان صور الموبايل الكبيرة ما تتخطاش حد الرفع
+async function shrink(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.86));
+    return blob || file;
+  } catch { return file; }
+}
+$("saveOwner").addEventListener("click", async () => {
+  try {
+    const r = await api("/api/admin/owner", jsonOpts("PUT", { name: $("ownerName").value, bio: $("ownerBio").value }));
+    say($("ownerMsg"), "");
+    toast("تم الحفظ: " + r.name);
+    loadOwner();
+  } catch (e) { say($("ownerMsg"), e.message, "bad"); }
+});
+$("photo").addEventListener("change", () => {
+  const f = $("photo").files[0];
+  $("savePhoto").disabled = !f;
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => paintAvatar($("ownerName").value, String(r.result));
+  r.readAsDataURL(f);
+});
+$("savePhoto").addEventListener("click", async () => {
+  const f = $("photo").files[0];
+  if (!f) return;
+  $("savePhoto").disabled = true;
+  try {
+    const fd = new FormData();
+    fd.append("photo", await shrink(f), "owner.jpg");
+    await api("/api/admin/owner-photo", { method: "POST", body: fd });
+    $("photo").value = ""; say($("ownerMsg"), "");
+    toast("تم رفع الصورة. هتظهر في الموقع خلال نصف دقيقة تقريبًا.");
+    loadOwner();
+  } catch (e) { say($("ownerMsg"), e.message, "bad"); $("savePhoto").disabled = false; }
+});
+$("delPhoto").addEventListener("click", async () => {
+  if (!(await ask("حذف صورة صاحب الموقع؟", "هتختفي من الموقع وترجع الأيقونة الافتراضية.", "حذف"))) return;
+  try { await api("/api/admin/owner-photo", { method: "DELETE" }); toast("تم حذف الصورة"); loadOwner(); }
+  catch (e) { say($("ownerMsg"), e.message, "bad"); }
+});
+$("heroFile").addEventListener("change", () => {
+  const f = $("heroFile").files[0];
+  $("saveHeroFile").disabled = !f;
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => { const img = $("heroPrevImg"); img.src = String(r.result); img.hidden = false; $("heroPrevTxt").hidden = true; };
+  r.readAsDataURL(f);
+});
+$("saveHeroFile").addEventListener("click", async () => {
+  const f = $("heroFile").files[0];
+  if (!f) return;
+  $("saveHeroFile").disabled = true;
+  try {
+    const fd = new FormData();
+    fd.append("image", await shrink(f), "hero.jpg");
+    await api("/api/admin/hero-image", { method: "POST", body: fd });
+    $("heroFile").value = ""; $("heroUrl").value = ""; say($("heroMsg"), "");
+    toast("تم رفع الصورة. هتظهر في الهيرو خلال نصف دقيقة تقريبًا.");
+    loadOwner();
+  } catch (e) { say($("heroMsg"), e.message, "bad"); $("saveHeroFile").disabled = false; }
+});
+$("saveHeroUrl").addEventListener("click", async () => {
+  try {
+    await api("/api/admin/hero-image", jsonOpts("PUT", { url: $("heroUrl").value }));
+    say($("heroMsg"), ""); toast("تم حفظ الرابط. لو الصورة ما ظهرتش تأكد إنه رابط مباشر لصورة.");
+    loadOwner();
+  } catch (e) { say($("heroMsg"), e.message, "bad"); }
+});
+$("delHero").addEventListener("click", async () => {
+  if (!(await ask("الرجوع للصورة الافتراضية؟", "هتتشال الصورة المخصّصة من الهيرو.", "تأكيد"))) return;
+  try { await api("/api/admin/hero-image", { method: "DELETE" }); $("heroUrl").value = ""; toast("رجعت الصورة الافتراضية"); loadOwner(); }
+  catch (e) { say($("heroMsg"), e.message, "bad"); }
+});
+
+/* ================= المساحة والسرعة ================= */
+let stor = null, itFilter = "all", itShown = PAGE;
+const itSel = new Set();
+const TYPE_LABEL = { phone: "موبايل", media: "صورة", meta: "إعدادات" };
+const TYPE_CLS = { phone: "tag", media: "tag violet", meta: "tag warn" };
+const rate = (v, good, ok) => (v <= good ? "good" : v <= ok ? "ok" : "bad");
+const RATE_TXT = { good: "ممتاز", ok: "مقبول", bad: "بطيء" };
+
+let client = { fetchMs: null, bytes: null, load: null, me: null };
+async function measureClient() {
+  try {
+    const t0 = performance.now();
+    const r = await fetch("/api/phones", { cache: "no-store" });
+    const buf = await r.arrayBuffer();
+    client.fetchMs = performance.now() - t0; client.bytes = buf.byteLength;
+    const t1 = performance.now();
+    await fetch("/api/admin/me", { headers: H, cache: "no-store" });
+    client.me = performance.now() - t1;
+    const nav = performance.getEntriesByType("navigation")[0];
+    client.load = nav && nav.loadEventEnd > 0 ? nav.loadEventEnd - nav.startTime : null;
+  } catch { /* القياس اختياري */ }
+}
+
+function metric(label, value, note, rating) {
+  const d = el("div", undefined, "metric " + (rating || ""));
+  d.append(el("span", label), el("b", value));
+  if (rating) d.appendChild(el("span", RATE_TXT[rating], "pill " + rating));
+  if (note) d.appendChild(el("small", note));
+  return d;
+}
+
+function paintUsage() {
+  const box = $("stUsage");
+  box.replaceChildren();
+  const d = stor.db;
+  const t = stor.totals;
+  if (!d) {
+    $("stSub").textContent = "الاستضافة مش بتعرض إحصائيات المساحة";
+    box.appendChild(el("p", "المساحة الكلية مش متاحة من الاستضافة، لكن ده حجم ما رفعته: " + fmtBytes(t.phones + t.media + t.meta), "lead"));
+  } else {
+    const used = d.storageSize + d.indexSize, pct = Math.min(100, (used / stor.limitBytes) * 100);
+    $("stSub").textContent = "من حد " + fmtBytes(stor.limitBytes) + " (بتغيّره من متغير البيئة STORAGE_LIMIT_MB)";
+    const top = el("div", undefined, "use-top");
+    top.append(el("b", fmtBytes(used)), el("span", pct.toFixed(1) + "% من المساحة المتاحة"));
+    const bar = el("div", undefined, "bar" + (pct > 90 ? " bad" : pct > 70 ? " warn" : ""));
+    bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-valuenow", pct.toFixed(0)); bar.setAttribute("aria-valuemin", "0"); bar.setAttribute("aria-valuemax", "100");
+    const fill = document.createElement("i");
+    bar.appendChild(fill);
+    box.append(top, bar);
+    requestAnimationFrame(() => { fill.style.width = Math.max(pct, 1.5) + "%"; });
+    if (pct > 70) box.appendChild(el("p", pct > 90 ? "المساحة قربت تخلص. احذف عناصر مش محتاجها من القائمة تحت." : "المساحة اتملت أكتر من 70%. راجع الصور الكبيرة في القائمة تحت.", "msg " + (pct > 90 ? "bad" : "")));
+  }
+  const split = el("div", undefined, "use-split");
+  const add = (k, v) => { const x = el("div"); x.append(el("span", k), el("b", v)); split.appendChild(x); };
+  add("الموبايلات (" + fmt(stor.items.filter((i) => i.type === "phone").length) + ")", fmtBytes(t.phones));
+  add("الصور المرفوعة", fmtBytes(t.media));
+  add("الإعدادات والسجلات", fmtBytes(t.meta));
+  if (d) { add("الفهارس", fmtBytes(d.indexSize)); add("عدد السجلات", fmt(d.objects)); }
+  box.appendChild(split);
+}
+
+function paintSpeed() {
+  const s = stor.speed, grid = $("spGrid");
+  grid.replaceChildren();
+  const items = [
+    metric("سرعة الاتصال بقاعدة البيانات", ms(s.pingAvg), "أسرع " + ms(s.pingMin) + " · أبطأ " + ms(s.pingMax), rate(s.pingAvg, 80, 250)),
+    metric("زمن جلب الموبايلات (السيرفر)", ms(s.queryMs), fmt(s.phonesCount) + " موبايل", rate(s.queryMs, 150, 500)),
+    metric("حجم بيانات الموبايلات", fmtBytes(s.payloadBytes), "اللي بيتحمّل عند كل زائر", rate(s.payloadBytes, 300 * 1024, 800 * 1024)),
+  ];
+  if (client.fetchMs != null) items.push(metric("تحميل البيانات من متصفحك", ms(client.fetchMs), "من طلب الموقع لحد وصول القائمة", rate(client.fetchMs, 500, 1500)));
+  if (client.me != null) items.push(metric("استجابة السيرفر", ms(client.me), "زمن رد واحد من لوحتك", rate(client.me, 250, 800)));
+  if (client.load != null) items.push(metric("تحميل صفحة اللوحة", ms(client.load), "من الفتح لحد الاكتمال", rate(client.load, 1500, 3500)));
+  items.push(metric("السيرفر", iso(Math.round(stor.server.rssBytes / 1048576) + " MB"), "شغال من " + (stor.server.uptimeSec >= 3600 ? Math.round(stor.server.uptimeSec / 3600) + " ساعة" : Math.max(1, Math.round(stor.server.uptimeSec / 60)) + " دقيقة") + " · Node " + iso(stor.server.node)));
+  grid.append(...items);
+
+  const rated = items.map((m) => ["good", "ok", "bad"].find((r) => m.classList.contains(r))).filter(Boolean);
+  const bad = rated.filter((r) => r === "bad").length, okc = rated.filter((r) => r === "ok").length;
+  $("spSub").textContent = "التقييم العام: " + (bad ? "محتاج تحسين" : okc ? "جيدة" : "ممتازة");
+
+  const tips = [];
+  if (s.pingAvg > 250) tips.push("الاتصال بالقاعدة بطيء: اختار منطقة (Region) للقاعدة قريبة من منطقة السيرفر.");
+  if (s.payloadBytes > 800 * 1024) tips.push("قائمة الموبايلات كبيرة: احذف الموبايلات القديمة أو غير المهمة عشان الموقع يفتح أسرع.");
+  if (stor.db && (stor.db.storageSize + stor.db.indexSize) / stor.limitBytes > 0.7) tips.push("مساحة التخزين قربت تخلص: احذف الصور الكبيرة من القائمة تحت.");
+  if (client.fetchMs > 1500) tips.push("تحميل البيانات بطيء من عندك: جرّب تعيد القياس، ولو استمر يبقى المشكلة من الإنترنت أو السيرفر.");
+  $("spTips").hidden = !tips.length;
+  $("spTips").replaceChildren(...tips.map((t) => el("li", t)));
+}
+
+function itemList() {
+  const q = $("itQ").value.trim().toLowerCase();
+  return stor.items.filter((i) => (itFilter === "all" || i.type === itFilter) && (!q || (i.label + " " + i.sub).toLowerCase().includes(q))).sort((a, b) => b.bytes - a.bytes);
+}
+function paintItems() {
+  const list = itemList();
+  const max = Math.max(1, ...list.map((i) => i.bytes));
+  $("itSub").textContent = fmt(stor.items.length) + " عنصر · " + fmtBytes(stor.items.reduce((a, i) => a + i.bytes, 0));
+  const rows = list.slice(0, itShown).map((i) => {
+    const r = el("article", undefined, "prow irow" + (itSel.has(i.key) ? " sel" : ""));
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.className = "chk"; cb.checked = itSel.has(i.key);
+    cb.setAttribute("aria-label", "تحديد " + i.label);
+    cb.addEventListener("change", () => { cb.checked ? itSel.add(i.key) : itSel.delete(i.key); r.classList.toggle("sel", cb.checked); paintItemBulk(); });
+    const badge = el("span", TYPE_LABEL[i.type], (TYPE_CLS[i.type] || "tag") + " ibadge");
+    const info = el("div", undefined, "pinfo");
+    info.append(el("b", i.label), el("span", i.sub));
+    const size = el("div", fmtBytes(i.bytes), "isize");
+    const bar = el("div", undefined, "bar"), fill = document.createElement("i");
+    bar.appendChild(fill); size.appendChild(bar);
+    fill.style.width = Math.max(3, (i.bytes / max) * 100) + "%";
+    const act = el("div", undefined, "pact");
+    const del = el("button", "حذف", "btn danger small"); del.type = "button";
+    del.addEventListener("click", () => removeItems([i]));
+    act.appendChild(del);
+    r.append(cb, badge, info, size, act);
+    return r;
+  });
+  $("itRows").replaceChildren(...rows);
+  $("itEmpty").hidden = list.length > 0;
+  $("itMore").hidden = list.length <= itShown;
+  $("itMore").textContent = "عرض المزيد (" + fmt(list.length - itShown) + " متبقي)";
+  paintItemBulk();
+}
+function paintItemBulk() {
+  const list = itemList();
+  const n = [...itSel].filter((k) => stor.items.some((i) => i.key === k)).length;
+  $("itAct").hidden = n === 0;
+  $("itSel").textContent = fmt(n) + " محدد";
+  const inList = list.filter((i) => itSel.has(i.key)).length;
+  $("itAll").checked = list.length > 0 && inList === list.length;
+  $("itAll").indeterminate = inList > 0 && inList < list.length;
+  $("itAllTxt").textContent = "تحديد الكل (" + fmt(list.length) + ")";
+}
+async function removeItems(items) {
+  const hasMedia = items.some((i) => i.type !== "phone");
+  const title = items.length === 1 ? "حذف «" + items[0].label + "»؟" : "حذف " + fmt(items.length) + " عنصر؟";
+  const note = hasMedia ? " (الصور والإعدادات هترجع للوضع الافتراضي في الموقع)" : "";
+  if (!(await ask(title, "الحذف نهائي ومينفعش يتراجع عنه." + note, "حذف"))) return;
+  try {
+    const n = await deleteKeys(items.map((i) => i.key));
+    items.forEach((i) => itSel.delete(i.key));
+    toast("تم حذف " + fmt(n) + " عنصر");
+    loadStorage(); loadPhones();
+    if (hasMedia) loadOwner();
+  } catch (e) { toast(e.message, "bad"); }
+}
+$("itAll").addEventListener("change", () => {
+  const on = $("itAll").checked;
+  itemList().forEach((i) => (on ? itSel.add(i.key) : itSel.delete(i.key)));
+  paintItems();
+});
+$("itDel").addEventListener("click", () => removeItems(stor.items.filter((i) => itSel.has(i.key))));
+$("itMore").addEventListener("click", () => { itShown += PAGE; paintItems(); });
+$("itQ").addEventListener("input", () => { itShown = PAGE; paintItems(); });
+$("itChips").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-f]");
+  if (!b) return;
+  itFilter = b.dataset.f; itShown = PAGE;
+  $("itChips").querySelectorAll("[data-f]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  if (stor) paintItems();
+});
+
+let storBusy = false;
+async function loadStorage() {
+  if (storBusy) return;
+  storBusy = true;
+  $("stRefresh").disabled = true; $("stSub").textContent = "بيتحمّل...";
+  try {
+    const [d] = await Promise.all([api("/api/admin/storage"), measureClient()]);
+    stor = d;
+    [...itSel].forEach((k) => { if (!d.items.some((i) => i.key === k)) itSel.delete(k); });
+    paintUsage(); paintSpeed(); paintItems();
+  } catch (e) { $("stSub").textContent = e.message; toast(e.message, "bad"); }
+  finally { storBusy = false; $("stRefresh").disabled = false; }
+}
+$("stRefresh").addEventListener("click", loadStorage);
 
 api("/api/admin/me").then(showApp).catch(showLogin);
