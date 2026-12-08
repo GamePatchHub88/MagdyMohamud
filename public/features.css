@@ -1,0 +1,77 @@
+/* ميزات الواجهة الجديدة: المقارنة، شارات تغيّر السعر، البلاغ، وشريط المدير وقت الصيانة.
+   بيتحمّل بعد style.css وبيستخدم نفس متغيرات الألوان. الـ CSP بيمنع style="" داخل HTML فكله بالـ classes. */
+
+/* ===== شارة تغيّر السعر على الكارت ===== */
+.pchg{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin-top:6px;font-size:.82rem}
+.pchg b{font-weight:700;font-variant-numeric:tabular-nums}
+.pchg span{color:var(--muted);font-size:.76rem}
+.pchg.drop b{color:var(--ok)}
+.pchg.rise b{color:var(--warn)}
+.chip.drop-chip[aria-pressed=true]{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+
+/* ===== أزرار الكارت ===== */
+.act-btn.cmp[aria-pressed=true]{color:var(--accent-t);border-color:var(--accent-t);background:var(--accent-soft)}
+.act-btn.rep{margin-inline-start:auto}
+
+/* ===== شريط المقارنة السفلي ===== */
+.cmp-bar{position:fixed;inset-inline:0;bottom:max(14px,env(safe-area-inset-bottom,0px));z-index:70;margin-inline:auto;width:fit-content;max-width:calc(100% - 24px);display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line-strong);border-radius:18px;padding:10px 14px;box-shadow:var(--shadow);animation:notifIn .3s var(--ease)}
+.cmp-txt{font-weight:600;font-size:.92rem}
+.has-cmp .to-top{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+.has-cmp .pub-toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+@media(max-width:700px){.has-cmp .pub-toast{bottom:calc(120px + env(safe-area-inset-bottom,0px))}.has-cmp .to-top{bottom:calc(112px + env(safe-area-inset-bottom,0px))}}
+
+/* ===== النوافذ العامة (المقارنة والبلاغ) ===== */
+dialog.pub-dlg{border:1px solid var(--line-strong);border-radius:var(--r-lg);background:var(--surface-2);color:var(--fg);padding:0;width:min(440px,calc(100% - 24px));max-height:calc(100dvh - 24px);box-shadow:0 30px 80px -20px rgba(0,0,0,.7);overflow:hidden}
+dialog.pub-dlg[open]{display:flex;flex-direction:column;animation:cardIn .3s var(--ease)}
+dialog.pub-dlg::backdrop{background:rgba(3,4,10,.66);backdrop-filter:blur(3px)}
+.pub-dlg-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line)}
+.pub-dlg-head h2{font-size:1.15rem}
+.pub-dlg-head small{display:block;color:var(--muted);font-size:.84rem;margin-top:2px}
+.pub-dlg-foot{display:flex;gap:10px;flex-wrap:wrap;padding:14px 20px calc(14px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+.pub-dlg-foot .btn{flex:1 1 130px}
+.cmp-x{flex:none;width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;font:inherit;line-height:1;display:grid;place-items:center;transition:background .2s,color .2s}
+.cmp-x:hover{background:var(--surface);color:var(--fg)}
+
+/* ===== نافذة البلاغ ===== */
+.pub-form{padding:16px 20px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;overscroll-behavior:contain}
+.rep-reasons{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+.rep-reasons legend{font-weight:700;margin-bottom:6px;padding:0}
+.rep-opt{display:flex;align-items:center;gap:10px;border:1px solid var(--line-strong);border-radius:12px;padding:9px 12px;cursor:pointer;transition:border-color .2s,background .2s}
+.rep-opt input{accent-color:var(--accent);width:18px;height:18px;flex:none;margin:0}
+.rep-opt:has(input:checked){border-color:var(--accent-t);background:var(--accent-soft)}
+.rep-price input{max-width:220px}
+.hp{position:absolute;inset-inline-start:-9999px;width:1px;height:1px;overflow:hidden}
+.pub-form .msg{padding:10px 14px;border-radius:12px;font-weight:600;font-size:.9rem}
+.pub-form .msg.bad{background:var(--bad-soft);color:var(--bad)}
+
+/* ===== نافذة المقارنة ===== */
+dialog.cmp-dlg{width:min(860px,calc(100% - 24px))}
+.cmp-body{padding:14px 18px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:14px;overscroll-behavior:contain}
+.cmp-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.cmp-tbl{border-collapse:collapse;width:100%;min-width:520px;font-size:.92rem}
+.cmp-tbl th,.cmp-tbl td{padding:10px 12px;text-align:center;border-bottom:1px solid var(--line);vertical-align:middle}
+.cmp-tbl tbody tr:last-child th,.cmp-tbl tbody tr:last-child td{border-bottom:0}
+.cmp-tbl .cmp-lbl{text-align:start;color:var(--muted);font-weight:600;font-size:.85rem;white-space:nowrap;position:sticky;inset-inline-start:0;background:var(--surface);z-index:1}
+.cmp-corner{width:1%}
+.cmp-ph{position:relative;min-width:150px;padding-top:30px!important;font-weight:400}
+.cmp-ph b{display:block;font-family:var(--font-display);line-height:1.35;overflow-wrap:anywhere}
+.cmp-ph small{color:var(--muted)}
+.cmp-ph .cmp-x{position:absolute;top:6px;inset-inline-end:6px;width:28px;height:28px;border-radius:8px;font-size:.8rem}
+.cmp-pic{width:64px;height:64px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:12px;padding:3px;margin:0 auto 6px;display:block}
+.cmp-tbl td{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.cmp-tbl td.best{background:var(--ok-soft);color:var(--ok);font-weight:700}
+.cmp-tbl td a{color:var(--accent-t)}
+.cmp-verdict{margin:0;padding:12px 16px;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;gap:4px;font-size:.92rem}
+.cmp-verdict li::before{content:"✓";color:var(--ok);font-weight:700;margin-inline-end:8px}
+.cmp-note{margin:0;color:var(--muted);font-size:.8rem}
+@media(max-width:700px){
+  dialog.pub-dlg{width:100%;max-width:none;margin:auto 0 0;border-radius:22px 22px 0 0;max-height:94dvh}
+  .cmp-bar{width:calc(100% - 24px)}
+  .cmp-txt{flex:1 1 100%;text-align:center}
+  .cmp-bar .btn{flex:1 1 120px}
+}
+
+/* ===== تنبيه المدير وقت الصيانة ===== */
+.mt-admin-bar{background:linear-gradient(135deg,#8f5200,#c47a10);position:sticky;top:0;z-index:80}
+
+@media(prefers-reduced-motion:reduce){.cmp-bar,dialog.pub-dlg[open]{animation:none}}

@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;700&display=swap">
 <link rel="stylesheet" href="/style.css?v=6">
-<link rel="stylesheet" href="/admin.css?v=5">
+<link rel="stylesheet" href="/admin.css?v=6">
 <script src="/theme.js"></script>
 </head>
 <body class="adm">
@@ -59,6 +59,12 @@
       <p class="lead">كل حاجة في الموقع من هنا: الموبايلات والأسعار، المساحة والسرعة، وبيانات الموقع.</p>
     </div>
 
+    <!-- شريط تنبيه: الموقع متوقف للزوار (وضع الصيانة) -->
+    <div class="a-maint-strip" id="maintStrip" role="status" hidden>
+      <span id="maintStripTxt">الموقع متوقف للزوار حاليًا (وضع الصيانة).</span>
+      <button class="btn small" id="maintStripOff" type="button">تشغيل الموقع</button>
+    </div>
+
     <!-- التبويبات (شريط سفلي على الهاتف) -->
     <nav class="a-tabs" id="tabs" role="tablist" aria-label="أقسام اللوحة">
       <button class="a-tab" type="button" role="tab" data-tab="phones" aria-selected="true">
@@ -76,6 +82,10 @@
       <button class="a-tab" type="button" role="tab" data-tab="site" aria-selected="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>
         <span>الموقع</span>
+      </button>
+      <button class="a-tab" type="button" role="tab" data-tab="reports" aria-selected="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h12l-2.5 4.5L17 13H5"/></svg>
+        <span>البلاغات</span><i class="a-badge" id="rpBadge" hidden></i>
       </button>
       <button class="a-tab" type="button" role="tab" data-tab="settings" aria-selected="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg>
@@ -264,8 +274,56 @@
       </div>
     </section>
 
+    <!-- ========== بلاغات الزوار ========== -->
+    <section class="a-panel" id="p-reports" role="tabpanel" hidden>
+      <div class="a-card">
+        <div class="a-head">
+          <div><h2>بلاغات الزوار</h2><span class="summary" id="rpSub"></span></div>
+          <div class="a-head-act">
+            <button class="btn ghost small" id="rpClearDone" type="button" hidden>حذف المعالجة</button>
+            <button class="btn ghost small" id="rpRefresh" type="button">تحديث</button>
+          </div>
+        </div>
+        <p class="lead">الزوار بيبلّغوا من زر «بلّغ» على كارت أي موبايل (سعر غلط، مواصفات، رابط مش شغال، مش متوفر). افتح الموبايل وعدّله من هنا، وبعدين علّم البلاغ «تم».</p>
+        <div class="chips" id="rpChips" role="group" aria-label="حالة البلاغات">
+          <button class="chip" type="button" data-s="open" aria-pressed="true">مفتوحة</button>
+          <button class="chip" type="button" data-s="done" aria-pressed="false">تمت</button>
+          <button class="chip" type="button" data-s="" aria-pressed="false">الكل</button>
+        </div>
+        <div class="plist" id="rpRows"></div>
+        <div class="a-empty" id="rpEmpty" hidden>مفيش بلاغات هنا.</div>
+      </div>
+    </section>
+
     <!-- ========== الإعدادات: الأمان والسيو والإعلان ========== -->
     <section class="a-panel" id="p-settings" role="tabpanel" hidden>
+      <div class="a-card a-maint-card" id="maintCard">
+        <div class="a-head">
+          <div><h2>وضع الصيانة</h2><span class="summary">إيقاف الموقع مؤقتًا وعرض رسالة للزوار</span></div>
+          <span class="pill" id="mtState">…</span>
+        </div>
+        <p class="lead">لما تشغّله، الزوار بيشوفوا صفحة فيها الرسالة اللي تكتبها هنا بدل الموقع، ومحركات البحث بتفهم إن التوقف مؤقت. انت كمدير بتفضل تشوف الموقع عادي طول ما انت مسجّل دخول، ولوحة المدير بتفضل شغّالة.</p>
+        <div class="chips" id="mtTpls" role="group" aria-label="رسائل جاهزة">
+          <button class="chip" type="button" data-t="maint">صيانة</button>
+          <button class="chip" type="button" data-t="prices">تحديث الأسعار</button>
+          <button class="chip" type="button" data-t="dev">تطوير الموقع</button>
+        </div>
+        <div class="field"><label for="mtTitle">عنوان الصفحة</label><input id="mtTitle" type="text" maxlength="80" autocomplete="off"></div>
+        <div class="field">
+          <label for="mtText">الرسالة اللي هتظهر للزوار</label>
+          <textarea id="mtText" rows="4" maxlength="500"></textarea>
+          <div class="counter" id="mtTextC"></div>
+        </div>
+        <div class="field"><label for="mtReturn">موعد العودة المتوقع (اختياري، بيظهر عدّاد تنازلي)</label><input id="mtReturn" type="datetime-local" dir="ltr"></div>
+        <label class="check check-row"><input type="checkbox" id="mtAuto"><span>إنهاء الصيانة تلقائيًا عند موعد العودة</span></label>
+        <label class="check check-row"><input type="checkbox" id="mtOn"><span><b>إيقاف الموقع للزوار</b></span></label>
+        <div class="btns">
+          <button class="btn" id="mtSave" type="button">حفظ</button>
+          <button class="btn ghost" id="mtPreview" type="button">معاينة الصفحة</button>
+        </div>
+        <div class="msg" id="mtBox" hidden></div>
+      </div>
+
       <div class="a-card">
         <h2>كلمة سر المدير</h2>
         <p class="lead">كلمة السر الاحتياطية الثابتة هي <b>ADMIN_PASSWORD</b> في متغيرات البيئة، وبتشتغل دايمًا حتى لو غيّرت كلمتك. تقدر تحفظ كلمة سر خاصة بيك من هنا (مشفّرة في قاعدة البيانات)، ولو نسيتها ادخل بالاحتياطية وارجع اضبط غيرها.</p>
@@ -370,6 +428,21 @@
   </div>
 </dialog>
 
+<!-- نافذة سجل أسعار موبايل -->
+<dialog id="histDlg" aria-labelledby="hsTitle">
+  <div class="dlg-head">
+    <div><h2 id="hsTitle">سجل الأسعار</h2><span class="summary" id="hsSub"></span></div>
+    <button class="icon-btn" id="hsClose" type="button" aria-label="إغلاق">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div class="dlg-main">
+    <div class="hs-chart" id="hsChart" hidden></div>
+    <div class="plist hs-list" id="hsRows"></div>
+    <div class="a-empty" id="hsEmpty" hidden>لسه مفيش تغييرات مسجّلة للموبايل ده. بيتسجّل أي تغيير في السعر من بعد التحديث الأخير.</div>
+  </div>
+</dialog>
+
 <!-- نافذة التأكيد -->
 <dialog id="confirmDlg" class="small-dlg" aria-labelledby="cfTitle">
   <div class="dlg-main">
@@ -384,6 +457,6 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <script src="/lightbox.js?v=1"></script>
-<script src="/admin.js?v=5"></script>
+<script src="/admin.js?v=6"></script>
 </body>
 </html>

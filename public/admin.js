@@ -58,12 +58,12 @@ function ask(title, text, okLabel) {
 $("cfOk").addEventListener("click", () => $("confirmDlg").close("ok"));
 $("cfNo").addEventListener("click", () => $("confirmDlg").close("no"));
 // الضغط على الخلفية يقفل النافذة
-["phoneDlg", "confirmDlg"].forEach((id) => {
+["phoneDlg", "confirmDlg", "histDlg"].forEach((id) => {
   $(id).addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 });
 
 /* ---------- الدخول والتبويبات ---------- */
-const TABS = ["phones", "upload", "storage", "site", "settings"];
+const TABS = ["phones", "upload", "storage", "site", "reports", "settings"];
 function showTab(name, keepScroll) {
   if (!TABS.includes(name)) name = "phones";
   TABS.forEach((t) => {
@@ -73,6 +73,7 @@ function showTab(name, keepScroll) {
   history.replaceState(null, "", "#" + name);
   if (name === "storage") loadStorage();
   if (name === "settings") loadSettings();
+  if (name === "reports") loadReports();
   if (!keepScroll) window.scrollTo({ top: 0, behavior: "smooth" });
 }
 $("tabs").addEventListener("click", (e) => {
@@ -89,6 +90,8 @@ function showApp() {
   showTab(location.hash.slice(1), true);
   loadOwner();
   loadPhones();
+  loadMaint();
+  loadReports();
 }
 $("login").addEventListener("click", async () => {
   $("login").disabled = true;
@@ -209,6 +212,10 @@ function row(p) {
   if (p.cn) meta.appendChild(el("span", "صيني", "tag violet"));
   const old = daysOld(p.priceDate);
   meta.appendChild(el("span", p.priceDate || "بدون تاريخ", "tag" + (old > 60 ? " bad" : old > 30 ? " warn" : "")));
+  if (Number.isFinite(p.prevPrice) && p.prevPrice !== p.price && daysOld(p.priceChangedAt) <= 30) {
+    const dn = p.price < p.prevPrice;
+    meta.appendChild(el("span", (dn ? "↓ " : "↑ ") + fmt(Math.abs(p.price - p.prevPrice)), "tag " + (dn ? "ok" : "warn")));
+  }
 
   const act = el("div", undefined, "pact");
   const edit = el("button", "تعديل", "btn ghost small"); edit.type = "button";
@@ -226,7 +233,10 @@ function row(p) {
   const dup = el("button", "نسخ", "btn ghost small"); dup.type = "button";
   dup.title = "إضافة موبايل جديد بنفس البيانات دي";
   dup.addEventListener("click", () => openPhone(null, p));
-  act.append(edit, dup, del);
+  const hist = el("button", "السجل", "btn ghost small"); hist.type = "button";
+  hist.title = "تغيّرات سعر الموبايل ده";
+  hist.addEventListener("click", () => openHistory(p));
+  act.append(edit, hist, dup, del);
   r.append(cb, th, info, price, meta, act);
   return r;
 }
@@ -287,6 +297,7 @@ async function loadPhones() {
     allPhones = phones; lastUpload = last;
     [...sel].forEach((id) => { if (!phones.some((p) => p.id === id)) sel.delete(id); });
     paintStats(); paintBrands(); renderPhones();
+    if (!$("p-reports").hidden) loadReports(); // عشان زر «تعديل الموبايل» في البلاغات يظهر
   } catch { /* لو الجلسة انتهت، api() بيعرض شاشة الدخول */ }
 }
 
@@ -415,7 +426,7 @@ $("drop").addEventListener("drop", (e) => {
 function showSummary(r) {
   const dl = $("stats");
   dl.replaceChildren();
-  [["صفوف سليمة", r.total], ["جديد", r.added], ["اتحدّث", r.updated], ["هيتشال", r.removed], ["مرفوض", r.rejectedCount]].forEach(([k, v]) => {
+  [["صفوف سليمة", r.total], ["جديد", r.added], ["اتحدّث", r.updated], ["تغيّر سعره", r.priceChanged || 0], ["نزل سعره", r.priceDrops || 0], ["هيتشال", r.removed], ["مرفوض", r.rejectedCount]].forEach(([k, v]) => {
     const d = el("div"); d.append(el("dt", k), el("dd", fmt(v))); dl.appendChild(d);
   });
   dl.hidden = false;
@@ -455,7 +466,7 @@ $("publish").addEventListener("click", async () => {
   try {
     const r = await send(false);
     showSummary(r);
-    say($("upMsg"), `تم النشر: ${fmt(r.added)} جديد، ${fmt(r.updated)} اتحدّث، ${fmt(r.removed)} اتشال.`, "ok");
+    say($("upMsg"), `تم النشر: ${fmt(r.added)} جديد، ${fmt(r.updated)} اتحدّث (${fmt(r.priceChanged || 0)} اتغيّر سعره)، ${fmt(r.removed)} اتشال.`, "ok");
     toast("تم نشر الأسعار على الموقع");
     $("file").value = ""; $("dropTxt").textContent = "اضغط لاختيار الملف أو اسحبه هنا"; checked = false;
     loadPhones();
@@ -790,6 +801,7 @@ async function loadSettings() {
     if (!seo.siteFromEnv) say($("seoMsg"), "نصيحة: حدّد SITE_URL في متغيرات البيئة (مثال https://example.com) عشان الروابط في الـ sitemap تكون ثابتة.", "");
     paintSerp();
     $("bnText").value = bn.text; $("bnOn").checked = bn.on;
+    loadMaint();
   } catch (e) { toast(e.message, "bad"); }
 }
 ["seoTitle", "seoDesc"].forEach((id) => $(id).addEventListener("input", paintSerp));
@@ -834,3 +846,183 @@ $("bnSave").addEventListener("click", async () => {
     $("bnOn").checked = r.on; say($("bnMsg"), ""); toast(r.on ? "الإعلان ظاهر دلوقتي" : "الإعلان مخفي");
   } catch (e) { say($("bnMsg"), e.message, "bad"); }
 });
+
+
+/* ================= وضع الصيانة ================= */
+const MT_TPL = {
+  maint: ["الموقع متوقف مؤقتًا للصيانة", "بنجري صيانة بسيطة على الموقع. هنرجع خلال وقت قصير، شكرًا لصبرك."],
+  prices: ["بنحدّث الأسعار", "بنرفع أحدث أسعار الموبايلات دلوقتي. ارجع بعد شوية وهتلاقي كل حاجة محدّثة."],
+  dev: ["بنطوّر الموقع", "بنضيف ميزات جديدة للموقع وهنرجع لك بتجربة أحسن قريب."],
+};
+let maintState = null;
+const toLocalInput = (iso) => {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime()) ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+};
+const fromLocalInput = (v) => {
+  const d = v ? new Date(v) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toISOString() : "";
+};
+function paintMtCount() { $("mtTextC").textContent = [...$("mtText").value].length + " / 500"; }
+function paintMaint(m) {
+  maintState = m;
+  $("maintStrip").hidden = !m.on;
+  $("maintStripTxt").textContent = "الموقع متوقف للزوار حاليًا" + (m.returnAt ? " · موعد العودة: " + fmtWhen(m.returnAt) : "") + ". انت شايفه عادي لأنك مدير.";
+  const st = $("mtState");
+  st.textContent = m.on ? "الموقع متوقف" : m.endedAuto ? "اتقفلت الصيانة تلقائيًا" : "الموقع شغّال";
+  st.className = "pill " + (m.on ? "bad" : "good");
+  $("mtTitle").value = m.title; $("mtText").value = m.message;
+  $("mtTitle").placeholder = m.defaults.title; $("mtText").placeholder = m.defaults.message;
+  $("mtReturn").value = toLocalInput(m.returnAt); $("mtAuto").checked = m.autoEnd; $("mtOn").checked = m.on;
+  paintMtCount();
+}
+async function loadMaint() {
+  try { paintMaint(await api("/api/admin/maintenance")); } catch { /* الجلسة انتهت أو مفيش اتصال */ }
+}
+$("mtText").addEventListener("input", paintMtCount);
+$("mtTpls").addEventListener("click", (e) => {
+  const t = MT_TPL[e.target.closest("[data-t]")?.dataset.t];
+  if (!t) return;
+  $("mtTitle").value = t[0]; $("mtText").value = t[1]; paintMtCount();
+});
+$("mtSave").addEventListener("click", async () => {
+  if ($("mtReturn").value && !fromLocalInput($("mtReturn").value)) return say($("mtBox"), "موعد العودة غير صالح", "bad");
+  const body = { on: $("mtOn").checked, title: $("mtTitle").value, message: $("mtText").value, returnAt: fromLocalInput($("mtReturn").value), autoEnd: $("mtAuto").checked };
+  if (body.on && !(maintState && maintState.on) &&
+      !(await ask("إيقاف الموقع للزوار؟", "الزوار هيشوفوا صفحة الصيانة بدل الموقع لحد ما تشغّله تاني. انت هتفضل تشوفه عادي.", "إيقاف الموقع"))) return;
+  $("mtSave").disabled = true;
+  try {
+    const r = await api("/api/admin/maintenance", jsonOpts("PUT", body));
+    paintMaint(r); say($("mtBox"), "");
+    toast(r.on ? "الموقع متوقف دلوقتي للزوار" : "الموقع شغّال للزوار");
+  } catch (e) { say($("mtBox"), e.message, "bad"); }
+  finally { $("mtSave").disabled = false; }
+});
+$("maintStripOff").addEventListener("click", async () => {
+  if (!maintState) return;
+  $("maintStripOff").disabled = true;
+  try {
+    paintMaint(await api("/api/admin/maintenance", jsonOpts("PUT", { on: false, title: maintState.title, message: maintState.message, returnAt: maintState.returnAt || "", autoEnd: maintState.autoEnd })));
+    toast("الموقع شغّال للزوار");
+  } catch (e) { toast(e.message, "bad"); }
+  finally { $("maintStripOff").disabled = false; }
+});
+$("mtPreview").addEventListener("click", () => {
+  const q = new URLSearchParams({ title: $("mtTitle").value, message: $("mtText").value, returnAt: fromLocalInput($("mtReturn").value) });
+  window.open("/api/admin/maintenance/preview?" + q.toString(), "_blank", "noopener");
+});
+
+/* ================= بلاغات الزوار ================= */
+let rpStatus = "open";
+async function loadReports() {
+  try {
+    const r = await api("/api/admin/reports" + (rpStatus ? "?status=" + rpStatus : ""));
+    const b = $("rpBadge");
+    b.hidden = !r.open; b.textContent = r.open > 99 ? "99+" : String(r.open);
+    $("rpSub").textContent = fmt(r.open) + " مفتوح · " + fmt(r.done) + " تمت";
+    $("rpClearDone").hidden = !r.done;
+    $("rpRows").replaceChildren(...r.items.map(rpRow));
+    $("rpEmpty").hidden = r.items.length > 0;
+    $("rpEmpty").textContent = rpStatus === "open" ? "مفيش بلاغات مفتوحة. كله تمام." : "مفيش بلاغات هنا.";
+  } catch { /* api() بيعرض شاشة الدخول لو الجلسة انتهت */ }
+}
+function rpRow(it) {
+  const p = it.phone || {};
+  const r = el("article", undefined, "prow rrow" + (it.status === "done" ? " done" : ""));
+  const info = el("div", undefined, "pinfo");
+  info.append(el("b", ((p.brand || "") + " " + (p.name || "موبايل محذوف")).trim()), el("span", it.reasonLabel + " · " + fmtWhen(it.at)));
+  const tags = el("div", undefined, "pmeta");
+  if (p.ram) tags.appendChild(el("span", `${fmt(p.ram)}GB / ${fmt(p.storage)}GB`, "tag"));
+  if (it.currentPrice !== null) tags.appendChild(el("span", "السعر الحالي: " + fmt(it.currentPrice), "tag"));
+  if (it.suggestedPrice) tags.appendChild(el("span", "المقترح: " + fmt(it.suggestedPrice), "tag warn"));
+  if (!it.phoneId) tags.appendChild(el("span", "الموبايل اتحذف أو اتعدّل", "tag bad"));
+  if (it.status === "done") tags.appendChild(el("span", "تمت", "tag ok"));
+  const act = el("div", undefined, "pact");
+  const ph = it.phoneId ? allPhones.find((x) => x.id === it.phoneId) : null;
+  if (ph) {
+    const ed = el("button", "تعديل الموبايل", "btn ghost small"); ed.type = "button";
+    ed.addEventListener("click", () => openPhone(ph));
+    act.appendChild(ed);
+  }
+  const tg = el("button", it.status === "done" ? "إعادة فتح" : "تم", "btn ghost small"); tg.type = "button";
+  tg.addEventListener("click", async () => {
+    try { await api("/api/admin/reports/" + encodeURIComponent(it.id), jsonOpts("PUT", { status: it.status === "done" ? "open" : "done" })); loadReports(); }
+    catch (e) { toast(e.message, "bad"); }
+  });
+  const del = el("button", "حذف", "btn danger small"); del.type = "button";
+  del.addEventListener("click", async () => {
+    try { await api("/api/admin/reports/delete", jsonOpts("POST", { ids: [it.id] })); loadReports(); }
+    catch (e) { toast(e.message, "bad"); }
+  });
+  act.append(tg, del);
+  r.append(info);
+  if (it.note) r.appendChild(el("p", it.note, "rnote"));
+  r.append(tags, act);
+  return r;
+}
+$("rpChips").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-s]");
+  if (!b) return;
+  rpStatus = b.dataset.s;
+  $("rpChips").querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c === b)));
+  loadReports();
+});
+$("rpRefresh").addEventListener("click", loadReports);
+$("rpClearDone").addEventListener("click", async () => {
+  if (!(await ask("حذف البلاغات المعالجة؟", "كل البلاغات اللي علّمتها «تم» هتتحذف نهائيًا.", "حذف"))) return;
+  try {
+    const r = await api("/api/admin/reports/delete", jsonOpts("POST", { done: true }));
+    toast("تم حذف " + fmt(r.deleted) + " بلاغ"); loadReports();
+  } catch (e) { toast(e.message, "bad"); }
+});
+
+/* ================= سجل أسعار موبايل ================= */
+const SRC_LABEL = { upload: "رفع ملف", edit: "تعديل يدوي", manual: "إضافة يدوية" };
+const SVGNS = "http://www.w3.org/2000/svg";
+function paintHistChart(items) {
+  const box = $("hsChart");
+  box.replaceChildren();
+  const pts = items.slice().reverse().map((h) => h.price); // من الأقدم للأحدث
+  box.hidden = pts.length < 2;
+  if (pts.length < 2) return;
+  const lo = Math.min(...pts), hi = Math.max(...pts), W = 300, H = 90;
+  const xy = pts.map((v, i) => [10 + (i / (pts.length - 1)) * (W - 20), hi === lo ? H / 2 : H - 12 - ((v - lo) / (hi - lo)) * (H - 24)]);
+  const s = document.createElementNS(SVGNS, "svg");
+  s.setAttribute("viewBox", `0 0 ${W} ${H}`); s.setAttribute("class", "hs-svg"); s.setAttribute("role", "img");
+  s.setAttribute("aria-label", "رسم بياني لتغيّر السعر");
+  const line = document.createElementNS(SVGNS, "polyline");
+  line.setAttribute("points", xy.map(([x, y]) => x.toFixed(1) + "," + y.toFixed(1)).join(" "));
+  line.setAttribute("class", "hs-line");
+  s.appendChild(line);
+  xy.forEach(([x, y]) => {
+    const c = document.createElementNS(SVGNS, "circle");
+    c.setAttribute("cx", x.toFixed(1)); c.setAttribute("cy", y.toFixed(1)); c.setAttribute("r", "3.5"); c.setAttribute("class", "hs-dot");
+    s.appendChild(c);
+  });
+  const rng = el("div", undefined, "hs-range");
+  rng.append(el("span", "أقل سعر: " + fmt(lo)), el("span", "أعلى سعر: " + fmt(hi)));
+  box.append(s, rng);
+}
+async function openHistory(p) {
+  $("hsSub").textContent = p.brand + " · " + p.name;
+  $("hsRows").replaceChildren(); $("hsChart").hidden = true; $("hsEmpty").hidden = true;
+  $("histDlg").showModal();
+  try {
+    const r = await api("/api/admin/phones/" + encodeURIComponent(p.id) + "/history");
+    $("hsEmpty").hidden = r.items.length > 0;
+    paintHistChart(r.items);
+    $("hsRows").replaceChildren(...r.items.map((h) => {
+      const row = el("div", undefined, "hrow");
+      const left = el("div");
+      left.append(el("b", fmt(h.price) + " جنيه"), el("small", fmtWhen(h.at) + (SRC_LABEL[h.src] ? " · " + SRC_LABEL[h.src] : "")));
+      let tag;
+      if (h.prev === null) tag = el("span", "أول تسجيل", "tag");
+      else if (h.price < h.prev) tag = el("span", "↓ " + fmt(h.prev - h.price), "tag ok");
+      else if (h.price > h.prev) tag = el("span", "↑ " + fmt(h.price - h.prev), "tag warn");
+      else tag = el("span", "—", "tag");
+      row.append(left, tag);
+      return row;
+    }));
+  } catch (e) { $("histDlg").close(); toast(e.message, "bad"); }
+}
+$("hsClose").addEventListener("click", () => $("histDlg").close());

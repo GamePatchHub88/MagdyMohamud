@@ -9,6 +9,8 @@ const { parseFile } = require("./lib/parse");
 const { chipScore } = require("./lib/chipsets");
 const { validatePhoneEdit } = require("./lib/phoneEdit");
 const seo = require("./lib/seo");
+const maint = require("./lib/maintenance");
+const { validateReport, createLimiter, REASONS } = require("./lib/reports");
 
 const {
   MONGODB_URI,
@@ -201,7 +203,7 @@ app.post("/api/admin/logout-all", requireAdmin, async (req, res, next) => {
 });
 
 /* ---------- قاعدة البيانات ---------- */
-let phones, meta, dbh;
+let phones, meta, dbh, priceHistory, reports;
 let dbReady = null;
 // اتصال كسول ومُخزَّن: على Vercel كل instance بيتصل مرة واحدة ويعيد استخدامه
 function getDb() {
@@ -213,14 +215,94 @@ function getDb() {
       dbh = db;
       phones = db.collection("phones");
       meta = db.collection("meta");
-      await phones.createIndex({ key: 1 }, { unique: true });
-      await phones.createIndex({ price: 1 });
+      priceHistory = db.collection("priceHistory");
+      reports = db.collection("reports");
+      await Promise.all([
+        phones.createIndex({ key: 1 }, { unique: true }),
+        phones.createIndex({ price: 1 }),
+        // سجل الأسعار: بيتمسح تلقائيًا بعد 400 يوم. البلاغات المعالجة بتتمسح بعد 90 يوم من معالجتها.
+        priceHistory.createIndex({ key: 1, at: -1 }),
+        priceHistory.createIndex({ at: 1 }, { expireAfterSeconds: 400 * 86400 }),
+        reports.createIndex({ status: 1, at: -1 }),
+        reports.createIndex({ doneAt: 1 }, { expireAfterSeconds: 90 * 86400 }),
+      ]);
     })().catch((e) => { dbReady = null; throw e; });
   }
   return dbReady;
 }
 
 const keyOf = (r) => `${r.brand}|${r.name}|${r.ram}|${r.storage}`.toLowerCase();
+
+/* ---------- وضع الصيانة ----------
+   المدير بيشغّله من لوحة المدير ويكتب الرسالة. الزوار بياخدوا صفحة 503 (Retry-After) والمدير المسجّل دخول بيشوف الموقع عادي.
+   الحالة محفوظة في meta (_id: "maintenance") ومخزّنة في الذاكرة 5 ثواني عشان ما نسألش القاعدة في كل طلب. */
+let mCache = { at: 0, doc: null };
+async function maintenanceDoc(force) {
+  if (!force && Date.now() - mCache.at < 5000) return mCache.doc;
+  await getDb();
+  mCache = { at: Date.now(), doc: await meta.findOne({ _id: "maintenance" }) };
+  return mCache.doc;
+}
+async function isAdminReq(req) {
+  if (!getCookie(req, COOKIE)) return false; // الزائر العادي ما بيسألش القاعدة
+  const a = await meta.findOne({ _id: "adminAuth" }, { projection: { v: 1 } });
+  return tokenOk(getCookie(req, COOKIE), a?.v || 0);
+}
+app.use(
+  maint.createGate({
+    getDoc: () => maintenanceDoc(),
+    isAdmin: isAdminReq,
+    // موعد العودة عدّى ومفعّل «إنهاء تلقائي»: نقفل الصيانة فعلًا في القاعدة
+    onExpire: () => {
+      mCache.at = 0;
+      meta.updateOne({ _id: "maintenance", on: true }, { $set: { on: false, endedAt: new Date(), at: new Date() } }).catch(() => {});
+    },
+  })
+);
+
+const maintAdminView = (d) => {
+  const active = maint.isActive(d);
+  const ra = d?.returnAt ? new Date(d.returnAt) : null;
+  return {
+    on: active,
+    endedAuto: !active && (!!d?.endedAt || !!d?.on), // اتقفلت لوحدها لأن موعد العودة عدّى
+    title: d?.title || "", message: d?.message || "", autoEnd: !!d?.autoEnd,
+    returnAt: ra && !Number.isNaN(ra.getTime()) ? ra.toISOString() : null,
+    at: d?.at || null,
+    defaults: { title: maint.DEFAULT_TITLE, message: maint.DEFAULT_MESSAGE },
+  };
+};
+app.get("/api/admin/maintenance", requireAdmin, async (req, res, next) => {
+  try { res.json(maintAdminView(await maintenanceDoc(true))); } catch (e) { next(e); }
+});
+app.put("/api/admin/maintenance", requireAdmin, async (req, res, next) => {
+  try {
+    const r = maint.normalizeSettings(req.body, new Date());
+    if (r.error) return res.status(400).json({ error: r.error });
+    await meta.updateOne(
+      { _id: "maintenance" },
+      { $set: { ...r.doc, at: new Date() }, $unset: { endedAt: "" } },
+      { upsert: true }
+    );
+    mCache.at = 0; // التغيير يسري فورًا على السيرفر ده (والباقي خلال 5 ثواني)
+    res.json({ ok: true, ...maintAdminView(await maintenanceDoc(true)) });
+  } catch (e) { next(e); }
+});
+// معاينة الصفحة زي ما الزوار هيشوفوها (بتاخد القيم من الـ query حتى لو لسه ما اتحفظتش)
+app.get("/api/admin/maintenance/preview", requireAdmin, (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.type("html").send(maint.maintenancePage(maint.previewView(req.query), { preview: true }));
+});
+// حالة الصيانة للجميع (من غير كاش): صفحة الصيانة بتسأل عليها كل نص دقيقة، والموقع بيتأكد منها لو الصفحة اتجابت من الكاش
+app.get("/api/maintenance", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const d = await maintenanceDoc();
+    const t = new Date();
+    if (!maint.isActive(d, t)) return res.json({ on: false });
+    res.json({ ...maint.publicView(d, t), bypass: await isAdminReq(req) });
+  } catch { res.json({ on: false }); }
+});
 
 /* ---------- الواجهة العامة ---------- */
 app.get("/api/phones", async (req, res, next) => {
@@ -256,21 +338,36 @@ app.post("/api/admin/upload", requireAdmin, upload.single("file"), async (req, r
     rows.forEach((r) => { r.brand = brandAr(r.brand); byKey.set(keyOf(r), r); });
     const unique = [...byKey.entries()];
 
-    const existing = new Set((await phones.find({}, { projection: { key: 1 } }).toArray()).map((d) => d.key));
+    const prevPrice = new Map((await phones.find({}, { projection: { key: 1, price: 1 } }).toArray()).map((d) => [d.key, d.price]));
+    const existing = new Set(prevPrice.keys());
     const added = unique.filter(([k]) => !existing.has(k)).length;
     const updated = unique.length - added;
     const toRemove = mode === "replace" ? [...existing].filter((k) => !byKey.has(k)).length : 0;
-    const summary = { total: unique.length, added, updated, removed: toRemove, rejectedCount: rejected.length, rejected: rejected.slice(0, 50), mode };
+    // تغيّر الأسعار: الموبايلات الموجودة وسعرها اتغيّر (نزل أو زاد)
+    const moved = unique.filter(([k, r]) => existing.has(k) && prevPrice.get(k) !== r.price);
+    const priceDrops = moved.filter(([k, r]) => r.price < prevPrice.get(k)).length;
+    const summary = {
+      total: unique.length, added, updated, removed: toRemove, rejectedCount: rejected.length, rejected: rejected.slice(0, 50), mode,
+      priceChanged: moved.length, priceDrops, priceRises: moved.length - priceDrops,
+    };
     if (dry) return res.json({ dry: true, ...summary });
 
     const uploadId = new ObjectId().toString();
     const now = new Date();
     await phones.bulkWrite(
-      unique.map(([key, r]) => ({
-        updateOne: { filter: { key }, update: { $set: { ...r, key, uploadId, updatedAt: now } }, upsert: true },
-      })),
+      unique.map(([key, r]) => {
+        const old = prevPrice.get(key);
+        // لو السعر اتغيّر نحفظ السعر السابق وتاريخ التغيير (بيظهر للزوار كشارة «نزل سعره»)
+        const changed = old !== undefined && old !== r.price ? { prevPrice: old, priceChangedAt: now } : {};
+        return { updateOne: { filter: { key }, update: { $set: { ...r, key, uploadId, updatedAt: now, ...changed } }, upsert: true } };
+      }),
       { ordered: false }
     );
+    // سجل الأسعار (مش حرج: لو فشل الرفع نفسه يكمّل)
+    const hist = unique
+      .filter(([k, r]) => !existing.has(k) || prevPrice.get(k) !== r.price)
+      .map(([key, r]) => ({ key, price: r.price, prev: existing.has(key) ? prevPrice.get(key) : null, at: now, src: "upload" }));
+    if (hist.length) await priceHistory.insertMany(hist, { ordered: false }).catch((e) => console.error("priceHistory:", e.message));
     if (mode === "replace") await phones.deleteMany({ uploadId: { $ne: uploadId } });
     await meta.updateOne(
       { _id: "lastUpload" },
@@ -302,10 +399,16 @@ app.put("/api/admin/phones/:id", requireAdmin, async (req, res, next) => {
     const clash = r.set.key !== cur.key && (await phones.findOne({ key: r.set.key, _id: { $ne: _id } }, { projection: { _id: 1 } }));
     const dup = { error: "فيه موبايل تاني بنفس الشركة والاسم والرام والتخزين. عدّل ده أو احذف التاني." };
     if (clash) return res.status(409).json(dup);
-    const update = { $set: { ...r.set, updatedAt: new Date() } };
+    const now = new Date();
+    const update = { $set: { ...r.set, updatedAt: now } };
+    const priceMoved = r.set.price !== cur.price;
+    if (priceMoved) { update.$set.prevPrice = cur.price; update.$set.priceChangedAt = now; }
     if (Object.keys(r.unset).length) update.$unset = r.unset;
     try { await phones.updateOne({ _id }, update); }
     catch (e) { if (e && e.code === 11000) return res.status(409).json(dup); throw e; }
+    // سجل الأسعار: نسجّل التغيير، ولو الاسم/الرام/التخزين اتغيروا السجل بيتبع المفتاح الجديد
+    if (r.set.key !== cur.key) await priceHistory.updateMany({ key: cur.key }, { $set: { key: r.set.key } }).catch(() => {});
+    if (priceMoved) await priceHistory.insertOne({ key: r.set.key, price: r.set.price, prev: cur.price, at: now, src: "edit" }).catch(() => {});
     const d = await phones.findOne({ _id });
     res.json({ ok: true, phone: { id: String(d._id), ...d, _id: undefined, key: undefined, uploadId: undefined } });
   } catch (e) { next(e); }
@@ -320,10 +423,97 @@ app.post("/api/admin/phones", requireAdmin, async (req, res, next) => {
     const dup = { error: "الموبايل ده موجود بالفعل (نفس الشركة والاسم والرام والتخزين). عدّله من القائمة بدل ما تضيفه تاني." };
     if (await phones.findOne({ key: r.set.key }, { projection: { _id: 1 } })) return res.status(409).json(dup);
     let ins;
-    try { ins = await phones.insertOne({ ...r.set, uploadId: "manual", updatedAt: new Date() }); }
+    const now = new Date();
+    try { ins = await phones.insertOne({ ...r.set, uploadId: "manual", updatedAt: now }); }
     catch (e) { if (e && e.code === 11000) return res.status(409).json(dup); throw e; }
+    await priceHistory.insertOne({ key: r.set.key, price: r.set.price, prev: null, at: now, src: "manual" }).catch(() => {});
     const d = await phones.findOne({ _id: ins.insertedId });
     res.status(201).json({ ok: true, phone: { id: String(d._id), ...d, _id: undefined, key: undefined, uploadId: undefined } });
+  } catch (e) { next(e); }
+});
+
+/* ---------- سجل أسعار موبايل (من لوحة المدير) ---------- */
+app.get("/api/admin/phones/:id/history", requireAdmin, async (req, res, next) => {
+  try {
+    if (!ObjectId.isValid(req.params.id)) return res.status(400).json({ error: "معرّف غير صالح" });
+    const p = await phones.findOne({ _id: new ObjectId(req.params.id) }, { projection: { key: 1, brand: 1, name: 1, price: 1 } });
+    if (!p) return res.status(404).json({ error: "الموبايل مش موجود" });
+    const items = await priceHistory.find({ key: p.key }).sort({ at: -1 }).limit(60).toArray();
+    res.json({
+      phone: { brand: p.brand, name: p.name, price: p.price },
+      items: items.map((h) => ({ at: h.at, price: h.price, prev: h.prev ?? null, src: h.src || "" })),
+    });
+  } catch (e) { next(e); }
+});
+
+/* ---------- بلاغات الزوار («بلّغ عن خطأ») ----------
+   الزائر يبعت بلاغ عن موبايل (سعر غلط، رابط مش شغال...). حد 5 بلاغات في الساعة لكل عنوان، وحقل مخفي ضد الروبوتات،
+   وما بنخزّنش الـ IP نفسه: بصمة مشفّرة بس عشان نمنع تكرار نفس البلاغ في اليوم. */
+const reportLimiter = createLimiter(5, 3600 * 1000);
+const ipHash = (ip) => crypto.createHash("sha256").update(SESSION_SECRET + "|" + ip).digest("hex").slice(0, 24);
+
+app.post("/api/report", async (req, res, next) => {
+  try {
+    const v = validateReport(req.body);
+    if (v.spam) return res.json({ ok: true }); // نرد بنجاح وهمي عشان الروبوت ما يعرفش
+    if (v.error) return res.status(400).json({ error: v.error });
+    const ih = ipHash(req.ip);
+    if (!reportLimiter(ih)) return res.status(429).json({ error: "بعتّ بلاغات كتير، جرّب بعد ساعة" });
+    const p = await phones.findOne({ key: v.doc.key });
+    if (!p) return res.status(404).json({ error: "الموبايل ده مش موجود (يمكن اتحدّث). حدّث الصفحة وجرّب تاني." });
+    const since = new Date(Date.now() - 24 * 3600 * 1000);
+    if (await reports.findOne({ key: v.doc.key, reason: v.doc.reason, ih, at: { $gt: since } }, { projection: { _id: 1 } })) return res.json({ ok: true });
+    if ((await reports.countDocuments({ status: "open" }, { limit: 500 })) >= 500) return res.status(503).json({ error: "صندوق البلاغات ممتلئ حاليًا، جرّب بعد شوية" });
+    await reports.insertOne({
+      ...v.doc, ih, status: "open", at: new Date(),
+      phone: { brand: p.brand, name: p.name, ram: p.ram, storage: p.storage, price: p.price },
+    });
+    res.status(201).json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+app.get("/api/admin/reports", requireAdmin, async (req, res, next) => {
+  try {
+    const status = ["open", "done"].includes(req.query.status) ? req.query.status : "";
+    const [list, open, done] = await Promise.all([
+      reports.find(status ? { status } : {}).sort({ at: -1 }).limit(200).toArray(),
+      reports.countDocuments({ status: "open" }),
+      reports.countDocuments({ status: "done" }),
+    ]);
+    // الموبايل الحالي (للتعديل السريع من البلاغ) والسعر الحالي
+    const cur = new Map((await phones.find({ key: { $in: [...new Set(list.map((r) => r.key))] } }, { projection: { key: 1, price: 1 } }).toArray()).map((d) => [d.key, d]));
+    res.json({
+      open, done,
+      items: list.map((r) => ({
+        id: String(r._id), status: r.status, at: r.at, doneAt: r.doneAt || null,
+        reason: r.reason, reasonLabel: REASONS[r.reason] || r.reason, note: r.note || "", suggestedPrice: r.suggestedPrice ?? null,
+        phone: r.phone || null, phoneId: cur.has(r.key) ? String(cur.get(r.key)._id) : null, currentPrice: cur.get(r.key)?.price ?? null,
+      })),
+    });
+  } catch (e) { next(e); }
+});
+app.put("/api/admin/reports/:id", requireAdmin, async (req, res, next) => {
+  try {
+    if (!ObjectId.isValid(req.params.id)) return res.status(400).json({ error: "معرّف غير صالح" });
+    const done = req.body?.status === "done";
+    const upd = done ? { $set: { status: "done", doneAt: new Date() } } : { $set: { status: "open" }, $unset: { doneAt: "" } };
+    const r = await reports.updateOne({ _id: new ObjectId(req.params.id) }, upd);
+    if (!r.matchedCount) return res.status(404).json({ error: "البلاغ مش موجود" });
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+// حذف بلاغات محددة (ids) أو كل المعالجة (done: true)
+app.post("/api/admin/reports/delete", requireAdmin, async (req, res, next) => {
+  try {
+    let filter;
+    if (req.body?.done === true) filter = { status: "done" };
+    else {
+      const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map(String).filter((x) => ObjectId.isValid(x)).slice(0, 400).map((x) => new ObjectId(x));
+      if (!ids.length) return res.status(400).json({ error: "اختار بلاغ واحد على الأقل" });
+      filter = { _id: { $in: ids } };
+    }
+    const r = await reports.deleteMany(filter);
+    res.json({ ok: true, deleted: r.deletedCount });
   } catch (e) { next(e); }
 });
 
@@ -413,7 +603,10 @@ app.post("/api/admin/items/delete", requireAdmin, async (req, res, next) => {
 app.delete("/api/admin/phones/:id", requireAdmin, async (req, res, next) => {
   try {
     if (!ObjectId.isValid(req.params.id)) return res.status(400).json({ error: "معرّف غير صالح" });
-    const r = await phones.deleteOne({ _id: new ObjectId(req.params.id) });
+    const _id = new ObjectId(req.params.id);
+    const cur = await phones.findOne({ _id }, { projection: { key: 1 } });
+    const r = await phones.deleteOne({ _id });
+    if (cur) await priceHistory.deleteMany({ key: cur.key }).catch(() => {});
     res.json({ deleted: r.deletedCount });
   } catch (e) { next(e); }
 });
@@ -675,13 +868,13 @@ app.get("/api/admin/banner", requireAdmin, async (req, res, next) => {
 });
 app.get("/api/admin/backup.json", requireAdmin, async (req, res, next) => {
   try {
-    const [list, owner, seoDoc, banner, last] = await Promise.all([
+    const [list, owner, seoDoc, banner, last, maintDoc] = await Promise.all([
       phones.find({}, { projection: { _id: 0, key: 0, uploadId: 0 } }).limit(5000).toArray(),
-      meta.findOne({ _id: "owner" }), meta.findOne({ _id: "seo" }), meta.findOne({ _id: "banner" }), meta.findOne({ _id: "lastUpload" }),
+      meta.findOne({ _id: "owner" }), meta.findOne({ _id: "seo" }), meta.findOne({ _id: "banner" }), meta.findOne({ _id: "lastUpload" }), meta.findOne({ _id: "maintenance" }),
     ]);
     const strip = (d) => (d ? Object.fromEntries(Object.entries(d).filter(([k]) => k !== "_id")) : null);
     res.setHeader("Content-Disposition", `attachment; filename="backup-${new Date().toISOString().slice(0, 10)}.json"`);
-    res.json({ exportedAt: new Date(), phones: list, owner: strip(owner), seo: strip(seoDoc), banner: strip(banner), lastUpload: strip(last) });
+    res.json({ exportedAt: new Date(), phones: list, owner: strip(owner), seo: strip(seoDoc), banner: strip(banner), maintenance: strip(maintDoc), lastUpload: strip(last) });
   } catch (e) { next(e); }
 });
 

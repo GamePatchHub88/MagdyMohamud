@@ -5,7 +5,7 @@ const fmtDate = (s) => {
   const d = new Date(s);
   return isNaN(d) ? "" : d.toLocaleDateString("ar-EG-u-nu-latn", { day: "numeric", month: "long", year: "numeric" });
 };
-const flt = { g5: false, nocn: true, fav: false };
+const flt = { g5: false, nocn: true, fav: false, drop: false };
 let R = [];
 const PAGE_RES = 8;
 let sortKey = "best", limit = PAGE_RES, shownList = [];
@@ -155,6 +155,8 @@ function card(x, i, extra, animate, top) {
   if (top) h.appendChild(el("span", "badge", "الأفضل"));
   if (extra) h.appendChild(el("span", "badge warn", "أغلى من ميزانيتك"));
   l.append(h, el("div", "brand", x.brand));
+  const chg = window.Features && Features.priceTag(x); // شارة «نزل سعره / زاد»
+  if (chg) l.appendChild(chg);
   const p = el("div", "price", fmt(x.price) + " ");
   p.appendChild(el("small", "", "جنيه"));
   head.append(l, p);
@@ -199,6 +201,7 @@ function card(x, i, extra, animate, top) {
   const share = actBtn("share", SHARE, "مشاركة");
   share.addEventListener("click", () => shareCard(x));
   acts.append(fav, share);
+  if (window.Features) Features.actions(acts, x); // قارن + بلّغ
   li.append(head, dl, meter, acts, src);
   return li;
 }
@@ -345,7 +348,7 @@ function render(animate, keepLimit) {
   const budget = Math.max(0, Number($("budget").value) || 0);
   const floor = budget * Number($("min").value);
   const brand = $("brand").value;
-  const ok = (x) => (!brand || x.brand === brand) && (!flt.g5 || x.g5) && (!flt.nocn || !x.cn);
+  const ok = (x) => (!brand || x.brand === brand) && (!flt.g5 || x.g5) && (!flt.nocn || !x.cn) && (!flt.drop || (window.Features && Features.isDrop(x)));
   const inBudget = R.filter((x) => ok(x) && x.price <= budget && x.price >= floor).sort(CMP.best);
   const stretch = R.filter((x) => ok(x) && x.price > budget && x.price <= budget * 1.12)
     .sort((a, b) => score(b) - score(a))[0];
@@ -388,6 +391,7 @@ async function load() {
     if (!res.ok) throw new Error();
     const data = await res.json();
     R = data.phones;
+    if (window.Features) Features.onData(R);
     if (R.length) {
       countUp($("stPhones"), R.length);
       countUp($("stBrands"), new Set(R.map((x) => x.brand)).size);
@@ -526,7 +530,7 @@ document.querySelectorAll(".quick .chip[data-b]").forEach((a) => a.addEventListe
 // مسح الفلاتر: يرجّع الوضع الافتراضي
 const resetBtn = $("resetFlt");
 if (resetBtn) resetBtn.addEventListener("click", () => {
-  flt.g5 = false; flt.nocn = true; flt.fav = false;
+  flt.g5 = false; flt.nocn = true; flt.fav = false; flt.drop = false;
   sortKey = "best"; $("sort").value = "best";
   $("flt").querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(!!flt[c.dataset.k])));
   $("brand").value = ""; $("min").value = "0.8";
