@@ -63,7 +63,7 @@ $("cfNo").addEventListener("click", () => $("confirmDlg").close("no"));
 });
 
 /* ---------- الدخول والتبويبات ---------- */
-const TABS = ["phones", "upload", "storage", "site"];
+const TABS = ["phones", "upload", "storage", "site", "settings"];
 function showTab(name, keepScroll) {
   if (!TABS.includes(name)) name = "phones";
   TABS.forEach((t) => {
@@ -72,6 +72,7 @@ function showTab(name, keepScroll) {
   });
   history.replaceState(null, "", "#" + name);
   if (name === "storage") loadStorage();
+  if (name === "settings") loadSettings();
   if (!keepScroll) window.scrollTo({ top: 0, behavior: "smooth" });
 }
 $("tabs").addEventListener("click", (e) => {
@@ -744,3 +745,92 @@ async function loadStorage() {
 $("stRefresh").addEventListener("click", loadStorage);
 
 api("/api/admin/me").then(showApp).catch(showLogin);
+
+
+/* ---------- الإعدادات: كلمة السر والسيو والإعلان ---------- */
+function fmtWhen(v) {
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" });
+}
+function paintSerp() {
+  const site = $("serpU").dataset.site || location.origin;
+  $("serpU").textContent = site.replace(/^https?:\/\//, "");
+  $("serpT").textContent = $("seoTitle").value.trim() || "—";
+  $("serpD").textContent = $("seoDesc").value.trim() || "—";
+  const t = $("seoTitle").value.trim().length, d = $("seoDesc").value.trim().length;
+  $("seoTitleC").textContent = t + " / 60 (المثالي)";
+  $("seoTitleC").classList.toggle("over", t > 60);
+  $("seoDescC").textContent = d + " / 160 (المثالي)";
+  $("seoDescC").classList.toggle("over", d > 160);
+}
+function paintPwState(custom) {
+  $("pwState").textContent = custom ? "بتستخدم كلمة سر خاصة + الاحتياطية الثابتة" : "بتستخدم الكلمة الاحتياطية الثابتة فقط";
+  $("pwState").classList.toggle("ok", !!custom);
+  $("pwReset").hidden = !custom;
+}
+async function loadSettings() {
+  try {
+    const [sec, seo, bn] = await Promise.all([api("/api/admin/security"), api("/api/admin/seo"), api("/api/admin/banner")]);
+    paintPwState(sec.custom);
+    const body = $("logBody"); body.textContent = "";
+    sec.log.forEach((x) => {
+      const tr = el("tr");
+      tr.append(el("td", fmtWhen(x.at)), el("td", x.ok ? "نجح" : "فشل", x.ok ? "ok" : "no"), el("td", x.ok ? (x.via === "custom" ? "الخاصة" : "الاحتياطية") : "—"), el("td", x.ip || "—"));
+      body.appendChild(tr);
+    });
+    if (!sec.log.length) { const tr = el("tr"); const td = el("td", "مفيش محاولات مسجّلة بعد"); td.colSpan = 4; tr.appendChild(td); body.appendChild(tr); }
+
+    $("seoTitle").value = seo.title; $("seoDesc").value = seo.description; $("seoKw").value = seo.keywords; $("seoImg").value = seo.ogImage || "";
+    $("seoTitle").dataset.def = seo.defaults.title; $("seoDesc").dataset.def = seo.defaults.description; $("seoKw").dataset.def = seo.defaults.keywords;
+    $("serpU").dataset.site = seo.site;
+    const st = $("seoStats"); st.textContent = "";
+    [["صفحات في الـ sitemap", seo.pages], ["صفحات موبايلات", seo.phones], ["صفحات شركات", seo.brands]].forEach(([a, b]) => {
+      const d = el("div", undefined, "a-stat"); d.append(el("span", a), el("b", fmt(b))); st.appendChild(d);
+    });
+    if (!seo.siteFromEnv) say($("seoMsg"), "نصيحة: حدّد SITE_URL في متغيرات البيئة (مثال https://example.com) عشان الروابط في الـ sitemap تكون ثابتة.", "");
+    paintSerp();
+    $("bnText").value = bn.text; $("bnOn").checked = bn.on;
+  } catch (e) { toast(e.message, "bad"); }
+}
+["seoTitle", "seoDesc"].forEach((id) => $(id).addEventListener("input", paintSerp));
+
+$("pwSave").addEventListener("click", async () => {
+  const cur = $("pwCur").value, a = $("pwNew").value, b = $("pwNew2").value;
+  if (a !== b) return say($("pwMsg"), "تأكيد كلمة السر مش مطابق", "bad");
+  $("pwSave").disabled = true;
+  try {
+    const r = await api("/api/admin/password", jsonOpts("PUT", { current: cur, next: a }));
+    $("pwCur").value = $("pwNew").value = $("pwNew2").value = "";
+    say($("pwMsg"), "تم حفظ كلمة السر الجديدة، والأجهزة التانية اتسجّل منها خروج.", "ok");
+    paintPwState(r.custom);
+  } catch (e) { say($("pwMsg"), e.message, "bad"); }
+  finally { $("pwSave").disabled = false; }
+});
+$("pwReset").addEventListener("click", async () => {
+  if (!$("pwCur").value) return say($("pwMsg"), "اكتب كلمة السر الحالية الأول", "bad");
+  if (!(await ask("الرجوع للكلمة الاحتياطية", "كلمة السر الخاصة هتتمسح، وهتدخل بعد كده بالاحتياطية الثابتة فقط.", "رجوع"))) return;
+  try {
+    const r = await api("/api/admin/password/reset", jsonOpts("POST", { current: $("pwCur").value }));
+    $("pwCur").value = ""; say($("pwMsg"), "اتمسحت الكلمة الخاصة.", "ok"); paintPwState(r.custom);
+  } catch (e) { say($("pwMsg"), e.message, "bad"); }
+});
+$("logoutAll").addEventListener("click", async () => {
+  if (!(await ask("خروج من كل الأجهزة", "هتتسجّل خروج من كل الجلسات بما فيها دي.", "خروج"))) return;
+  try { await api("/api/admin/logout-all", { method: "POST" }); showLogin(); } catch (e) { toast(e.message, "bad"); }
+});
+$("seoSave").addEventListener("click", async () => {
+  try {
+    await api("/api/admin/seo", jsonOpts("PUT", { title: $("seoTitle").value, description: $("seoDesc").value, keywords: $("seoKw").value, ogImage: $("seoImg").value }));
+    say($("seoMsg"), ""); toast("تم حفظ إعدادات السيو (بتظهر للزوار خلال دقايق)");
+  } catch (e) { say($("seoMsg"), e.message, "bad"); }
+});
+$("seoDefault").addEventListener("click", () => {
+  ["seoTitle", "seoDesc", "seoKw"].forEach((id) => { $(id).value = $(id).dataset.def || ""; });
+  $("seoImg").value = ""; paintSerp();
+});
+$("bnSave").addEventListener("click", async () => {
+  try {
+    const r = await api("/api/admin/banner", jsonOpts("PUT", { text: $("bnText").value, on: $("bnOn").checked }));
+    $("bnOn").checked = r.on; say($("bnMsg"), ""); toast(r.on ? "الإعلان ظاهر دلوقتي" : "الإعلان مخفي");
+  } catch (e) { say($("bnMsg"), e.message, "bad"); }
+});

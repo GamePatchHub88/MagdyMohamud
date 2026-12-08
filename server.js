@@ -8,6 +8,7 @@ const { MongoClient, ObjectId, Binary } = require("mongodb");
 const { parseFile } = require("./lib/parse");
 const { chipScore } = require("./lib/chipsets");
 const { validatePhoneEdit } = require("./lib/phoneEdit");
+const seo = require("./lib/seo");
 
 const {
   MONGODB_URI,
@@ -54,6 +55,8 @@ app.use((req, res, next) => {
   );
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "same-origin");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  if (NODE_ENV === "production") res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   next();
 });
 app.use((req, res, next) => (configError ? res.status(500).type("text/plain; charset=utf-8").send(configError) : next()));
@@ -66,49 +69,136 @@ const safeEq = (a, b) => {
   const x = Buffer.from(String(a)), y = Buffer.from(String(b));
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 };
-function makeToken() {
+// كل مسارات /api محتاجة القاعدة جاهزة (بما فيها الدخول لأنه بيقرأ كلمة السر المحفوظة)
+app.use("/api", (req, res, next) => getDb().then(() => next(), next));
+
+// التوكن: exp.v.mac — الـ v هو "إصدار كلمة السر"، فتغيير الكلمة (أو الخروج من كل الأجهزة) بيبطّل كل الجلسات القديمة
+function makeToken(v) {
   const exp = String(Date.now() + 8 * 3600 * 1000);
-  return `${exp}.${sign(exp)}`;
+  return `${exp}.${v}.${sign(`${exp}.${v}`)}`;
 }
-function validToken(t) {
+function tokenOk(t, v) {
   if (!t) return false;
-  const [exp, mac] = t.split(".");
-  return !!exp && !!mac && safeEq(mac, sign(exp)) && Number(exp) > Date.now();
+  const [exp, tv, mac] = t.split(".");
+  return !!exp && tv !== undefined && !!mac && String(tv) === String(v) && safeEq(mac, sign(`${exp}.${tv}`)) && Number(exp) > Date.now();
 }
 function getCookie(req, name) {
   const m = (req.headers.cookie || "").split(/;\s*/).find((c) => c.startsWith(name + "="));
   return m ? decodeURIComponent(m.slice(name.length + 1)) : "";
 }
-function requireAdmin(req, res, next) {
-  if (!validToken(getCookie(req, COOKIE))) return res.status(401).json({ error: "سجّل دخول الأول" });
-  if (req.method !== "GET" && req.headers["x-requested-with"] !== "admin") {
-    return res.status(403).json({ error: "طلب مرفوض" });
-  }
-  next();
-}
-
-// حماية بسيطة ضد تخمين كلمة السر: 5 محاولات غلط ثم قفل 15 دقيقة لكل IP
-const fails = new Map();
-app.post("/api/admin/login", (req, res) => {
-  const ip = req.ip;
-  const f = fails.get(ip);
-  if (f && f.until > Date.now()) return res.status(429).json({ error: "محاولات كتير، جرّب بعد شوية" });
-  if (!safeEq(sign(String(req.body?.password ?? "")), sign(ADMIN_PASSWORD))) {
-    const n = (f && f.until <= Date.now() && f.n < 5 ? f.n : 0) + 1;
-    fails.set(ip, { n, until: n >= 5 ? Date.now() + 15 * 60 * 1000 : 0 });
-    return res.status(401).json({ error: "كلمة السر غلط" });
-  }
-  fails.delete(ip);
-  res.cookie(COOKIE, makeToken(), {
+function setSession(res, v) {
+  res.cookie(COOKIE, makeToken(v), {
     httpOnly: true, sameSite: "strict", secure: NODE_ENV === "production", maxAge: 8 * 3600 * 1000, path: "/",
   });
-  res.json({ ok: true });
+}
+async function requireAdmin(req, res, next) {
+  try {
+    const a = await meta.findOne({ _id: "adminAuth" }, { projection: { v: 1 } });
+    if (!tokenOk(getCookie(req, COOKIE), a?.v || 0)) return res.status(401).json({ error: "سجّل دخول الأول" });
+    if (req.method !== "GET" && req.headers["x-requested-with"] !== "admin") {
+      return res.status(403).json({ error: "طلب مرفوض" });
+    }
+    next();
+  } catch (e) { next(e); }
+}
+
+/* كلمات السر:
+   - ADMIN_PASSWORD (متغير البيئة) = كلمة السر الاحتياطية الثابتة. بتشتغل دايمًا ومش بتتغيّر من اللوحة.
+   - كلمة السر المتغيّرة بتتحفظ في قاعدة البيانات مشفّرة (scrypt). لو اتعمل لها حفظ، تقدر تدخل بيها أو بالاحتياطية. */
+const scrypt = (pw, salt) => new Promise((ok, no) => crypto.scrypt(pw, salt, 64, (e, k) => (e ? no(e) : ok(k))));
+async function hashPw(pw) {
+  const salt = crypto.randomBytes(16);
+  return { salt: salt.toString("hex"), hash: (await scrypt(pw, salt)).toString("hex") };
+}
+async function checkPassword(pw) {
+  pw = String(pw ?? "");
+  const a = await meta.findOne({ _id: "adminAuth" });
+  if (a?.hash && a?.salt && pw && safeEq((await scrypt(pw, Buffer.from(a.salt, "hex"))).toString("hex"), a.hash)) return { ok: true, via: "custom", v: a.v || 0, a };
+  if (safeEq(sign(pw), sign(ADMIN_PASSWORD))) return { ok: true, via: "backup", v: a?.v || 0, a };
+  return { ok: false, a };
+}
+
+// حماية ضد تخمين كلمة السر: 5 محاولات غلط ثم قفل 15 دقيقة لكل IP
+const fails = new Map();
+const locked = (k) => { const f = fails.get(k); return !!f && f.until > Date.now(); };
+const failed = (k) => {
+  const f = fails.get(k);
+  const n = (f && f.until <= Date.now() && f.n < 5 ? f.n : 0) + 1;
+  fails.set(k, { n, until: n >= 5 ? Date.now() + 15 * 60 * 1000 : 0 });
+};
+const logLogin = (req, ok, via) =>
+  meta.updateOne({ _id: "loginLog" }, { $push: { items: { $each: [{ at: new Date(), ip: req.ip, ok, via: via || "" }], $position: 0, $slice: 20 } } }, { upsert: true }).catch(() => {});
+
+app.post("/api/admin/login", async (req, res, next) => {
+  try {
+    const k = "login:" + req.ip;
+    if (locked(k)) return res.status(429).json({ error: "محاولات كتير، جرّب بعد شوية" });
+    const r = await checkPassword(req.body?.password);
+    if (!r.ok) { failed(k); logLogin(req, false); return res.status(401).json({ error: "كلمة السر غلط" }); }
+    fails.delete(k);
+    logLogin(req, true, r.via);
+    setSession(res, r.v);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
 });
 app.post("/api/admin/logout", (req, res) => {
   res.clearCookie(COOKIE, { path: "/" });
   res.json({ ok: true });
 });
 app.get("/api/admin/me", requireAdmin, (req, res) => res.json({ ok: true }));
+
+app.get("/api/admin/security", requireAdmin, async (req, res, next) => {
+  try {
+    const [a, l] = await Promise.all([meta.findOne({ _id: "adminAuth" }), meta.findOne({ _id: "loginLog" })]);
+    res.json({
+      custom: !!a?.hash, changedAt: a?.at || null, backup: true,
+      log: (l?.items || []).map((x) => ({ at: x.at, ip: x.ip, ok: x.ok, via: x.via })),
+    });
+  } catch (e) { next(e); }
+});
+
+app.put("/api/admin/password", requireAdmin, async (req, res, next) => {
+  try {
+    const k = "pw:" + req.ip;
+    if (locked(k)) return res.status(429).json({ error: "محاولات كتير، جرّب بعد شوية" });
+    const cur = await checkPassword(req.body?.current);
+    if (!cur.ok) { failed(k); return res.status(401).json({ error: "كلمة السر الحالية غلط" }); }
+    const next_ = String(req.body?.next ?? "");
+    if (next_.length < 8 || next_.length > 100) return res.status(400).json({ error: "كلمة السر الجديدة لازم تكون من 8 إلى 100 حرف" });
+    if (safeEq(sign(next_), sign(ADMIN_PASSWORD))) return res.status(400).json({ error: "دي نفس كلمة السر الاحتياطية، اختار كلمة مختلفة" });
+    if (/^(.)\1+$/.test(next_) || /^(12345678|password|11111111|qwertyui)$/i.test(next_)) return res.status(400).json({ error: "كلمة السر سهلة التخمين" });
+    fails.delete(k);
+    const v = (cur.a?.v || 0) + 1;
+    await meta.updateOne({ _id: "adminAuth" }, { $set: { ...(await hashPw(next_)), v, at: new Date() } }, { upsert: true });
+    setSession(res, v); // الجلسة الحالية بتفضل شغّالة، وباقي الأجهزة بتتسجّل خروج
+    res.json({ ok: true, custom: true });
+  } catch (e) { next(e); }
+});
+
+// الرجوع لكلمة السر الاحتياطية فقط (بيمسح المتغيّرة)
+app.post("/api/admin/password/reset", requireAdmin, async (req, res, next) => {
+  try {
+    const k = "pw:" + req.ip;
+    if (locked(k)) return res.status(429).json({ error: "محاولات كتير، جرّب بعد شوية" });
+    const cur = await checkPassword(req.body?.current);
+    if (!cur.ok) { failed(k); return res.status(401).json({ error: "كلمة السر الحالية غلط" }); }
+    fails.delete(k);
+    const v = (cur.a?.v || 0) + 1;
+    await meta.updateOne({ _id: "adminAuth" }, { $set: { v, at: new Date() }, $unset: { hash: "", salt: "" } }, { upsert: true });
+    setSession(res, v);
+    res.json({ ok: true, custom: false });
+  } catch (e) { next(e); }
+});
+
+app.post("/api/admin/logout-all", requireAdmin, async (req, res, next) => {
+  try {
+    const a = await meta.findOne({ _id: "adminAuth" }, { projection: { v: 1 } });
+    const v = (a?.v || 0) + 1;
+    await meta.updateOne({ _id: "adminAuth" }, { $set: { v } }, { upsert: true });
+    res.clearCookie(COOKIE, { path: "/" });
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
 
 /* ---------- قاعدة البيانات ---------- */
 let phones, meta, dbh;
@@ -129,7 +219,6 @@ function getDb() {
   }
   return dbReady;
 }
-app.use("/api", (req, res, next) => getDb().then(() => next(), next));
 
 const keyOf = (r) => `${r.brand}|${r.name}|${r.ram}|${r.storage}`.toLowerCase();
 
@@ -348,14 +437,16 @@ const imageType = (b) => {
 const photoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } });
 
 async function ownerInfo() {
-  const [o, p, h] = await Promise.all([
+  const [o, p, h, bn] = await Promise.all([
     meta.findOne({ _id: "owner" }),
     meta.findOne({ _id: "ownerPhoto" }, { projection: { at: 1 } }),
     meta.findOne({ _id: "heroImage" }, { projection: { kind: 1, url: 1, at: 1 } }),
+    meta.findOne({ _id: "banner" }),
   ]);
   return {
     name: o?.name || OWNER_NAME, bio: o?.bio ?? OWNER_BIO, hasPhoto: !!p, photoV: p?.at ? new Date(p.at).getTime() : 0,
     // صورة شاشة الهاتف في الهيرو: file (مرفوعة) أو url (رابط https) أو فاضي (الافتراضية)
+    banner: bn?.on ? bn.text || "" : "",
     hero: h?.kind || "", heroUrl: h?.kind === "url" ? h.url : "", heroV: h?.at ? new Date(h.at).getTime() : 0,
   };
 }
@@ -447,7 +538,7 @@ app.delete("/api/admin/hero-image", requireAdmin, async (req, res, next) => {
   try { await meta.deleteOne({ _id: "heroImage" }); res.json({ ok: true }); } catch (e) { next(e); }
 });
 
-/* ---------- السيو: robots و sitemap والصفحة الرئيسية بروابط مطلقة ---------- */
+/* ---------- السيو: robots و sitemap وصفحات الموبايلات والشركات والميزانيات ---------- */
 // الأفضل تحدد SITE_URL في متغيرات البيئة (مثال: https://example.com). لو مش محدد بنستخدم عنوان الطلب.
 function siteOrigin(req) {
   const env = String(process.env.SITE_URL || "").trim().replace(/\/+$/, "");
@@ -461,33 +552,136 @@ app.use(["/admin", "/admin.html", "/api/admin"], (req, res, next) => {
   next();
 });
 
+// قائمة الموبايلات للصفحات العامة، مخزّنة دقيقة واحدة عشان ما نضغطش على القاعدة
+let phoneCache = { at: 0, list: [], last: null };
+async function publicPhones() {
+  if (Date.now() - phoneCache.at < 60000) return phoneCache;
+  await getDb();
+  const [list, m] = await Promise.all([
+    phones.find({}, { projection: { _id: 0, key: 0, uploadId: 0 } }).sort({ price: 1 }).limit(2000).toArray(),
+    meta.findOne({ _id: "lastUpload" }),
+  ]);
+  const ok = list.filter((p) => p.name && p.brand && Number.isFinite(p.price) && Number.isFinite(p.ram) && Number.isFinite(p.storage))
+    .map((p) => ({ ...p, cpuScore: chipScore(p.cpu) }));
+  const last = m?.at && !Number.isNaN(new Date(m.at).getTime()) ? new Date(m.at).toISOString().slice(0, 10) : null;
+  phoneCache = { at: Date.now(), list: ok, last };
+  return phoneCache;
+}
+const PAGE_CACHE = "public, max-age=300, s-maxage=600, stale-while-revalidate=86400";
+const sendPage = (res, html, status = 200) => res.status(status).type("html").set("Cache-Control", status === 200 ? PAGE_CACHE : "no-store").send(html);
+
 app.get("/robots.txt", (req, res) => {
   const o = siteOrigin(req);
   res.type("text/plain; charset=utf-8").set("Cache-Control", "public, max-age=3600").send(
-    ["User-agent: *", "Allow: /", "Disallow: /admin", "Disallow: /api/admin/", o ? `Sitemap: ${o}/sitemap.xml` : ""].filter(Boolean).join("\n") + "\n"
+    ["User-agent: *", "Allow: /", "Disallow: /admin", "Disallow: /api/", o ? `Sitemap: ${o}/sitemap.xml` : ""].filter(Boolean).join("\n") + "\n"
   );
 });
 
-app.get("/sitemap.xml", async (req, res) => {
-  const o = siteOrigin(req);
-  let last = "";
+app.get("/sitemap.xml", async (req, res, next) => {
   try {
-    const m = await meta.findOne({ _id: "lastUpload" });
-    const d = m && (m.at || m.date);
-    if (d && !Number.isNaN(new Date(d).getTime())) last = new Date(d).toISOString().slice(0, 10);
-  } catch { /* بدون lastmod */ }
-  res.type("application/xml; charset=utf-8").set("Cache-Control", "public, max-age=3600").send(
-    '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-    `  <url><loc>${o}/</loc>${last ? `<lastmod>${last}</lastmod>` : ""}<changefreq>daily</changefreq><priority>1.0</priority></url>\n</urlset>\n`
-  );
+    const { list, last } = await publicPhones();
+    res.type("application/xml; charset=utf-8").set("Cache-Control", "public, max-age=3600").send(seo.sitemap(siteOrigin(req), list, last));
+  } catch (e) { next(e); }
 });
 
-// الصفحة الرئيسية: بنبدّل __SITE__ بعنوان الموقع الحقيقي عشان canonical و og و JSON-LD يبقوا روابط مطلقة
+app.get("/phone/:slug", async (req, res, next) => {
+  try {
+    const { list } = await publicPhones();
+    const p = list.find((x) => seo.phoneSlug(x) === req.params.slug);
+    sendPage(res, p ? seo.phonePage(siteOrigin(req), p, list) : seo.notFoundPage(siteOrigin(req)), p ? 200 : 404);
+  } catch (e) { next(e); }
+});
+app.get("/brand/:slug", async (req, res, next) => {
+  try {
+    const { list } = await publicPhones();
+    const g = list.filter((x) => seo.brandSlug(x.brand) === req.params.slug);
+    sendPage(res, g.length ? seo.brandPage(siteOrigin(req), g[0].brand, g) : seo.notFoundPage(siteOrigin(req)), g.length ? 200 : 404);
+  } catch (e) { next(e); }
+});
+app.get("/budget/:amount", async (req, res, next) => {
+  try {
+    const n = Number(req.params.amount);
+    if (!seo.BUDGETS.includes(n)) return sendPage(res, seo.notFoundPage(siteOrigin(req)), 404);
+    const { list } = await publicPhones();
+    sendPage(res, seo.budgetPage(siteOrigin(req), n, list));
+  } catch (e) { next(e); }
+});
+
+// إعدادات السيو بتتغيّر من لوحة المدير (مخزّنة في meta)، والافتراضي في SEO_DEFAULTS
+const SEO_DEFAULTS = {
+  title: "أفضل موبايل بسعرك | أفضل موبايل في ميزانيتك بالجنيه المصري",
+  description: "اكتب ميزانيتك بالجنيه المصري وشوف أفضل الموبايلات الجديدة في السوق المصري مرتبة بالمعالج والرام والتخزين والكاميرا، بأسعار حقيقية ورابط مصدر لكل موبايل.",
+  keywords: "أفضل موبايل, موبايل حسب الميزانية, أسعار الموبايلات في مصر, مقارنة موبايلات, موبايلات جديدة, موبايل بسعر",
+  ogImage: "",
+};
+async function seoSettings() {
+  const d = await meta.findOne({ _id: "seo" });
+  return { ...SEO_DEFAULTS, ...Object.fromEntries(Object.entries(d || {}).filter(([k, v]) => k in SEO_DEFAULTS && typeof v === "string" && v)) };
+}
+
+// الصفحة الرئيسية: بنملا __SITE__ وإعدادات السيو والروابط الداخلية قبل ما تتبعت
 let indexHtml = null;
-app.get(["/", "/index.html"], (req, res, next) => {
+app.get(["/", "/index.html"], async (req, res, next) => {
   try {
     if (indexHtml === null) indexHtml = fs.readFileSync(path.join(__dirname, "public", "index.html"), "utf8");
-    res.set("Cache-Control", "no-cache").type("html").send(indexHtml.replace(/__SITE__/g, siteOrigin(req)));
+    let cfg = SEO_DEFAULTS, links = "";
+    try {
+      await getDb();
+      cfg = await seoSettings();
+      links = seo.homeLinks((await publicPhones()).list);
+    } catch { /* لو القاعدة وقعت نعرض الصفحة بالافتراضي */ }
+    const o = siteOrigin(req);
+    const img = /^https:\/\/\S+$/.test(cfg.ogImage) ? cfg.ogImage : o + "/og-image.png";
+    const html = indexHtml
+      .replace(/__SEO_TITLE__/g, () => seo.esc(cfg.title))
+      .replace(/__SEO_DESC__/g, () => seo.esc(cfg.description))
+      .replace(/__SEO_KEYWORDS__/g, () => seo.esc(cfg.keywords))
+      .replace(/__SEO_IMAGE__/g, () => seo.esc(img))
+      .replace("<!--SEO_LINKS-->", () => links)
+      .replace(/__SITE__/g, () => o);
+    res.set("Cache-Control", "public, max-age=0, s-maxage=300, stale-while-revalidate=86400").type("html").send(html);
+  } catch (e) { next(e); }
+});
+
+app.get("/api/admin/seo", requireAdmin, async (req, res, next) => {
+  try {
+    const { list } = await publicPhones();
+    const brands = new Set(list.map((p) => p.brand)).size;
+    res.json({ ...(await seoSettings()), defaults: SEO_DEFAULTS, site: siteOrigin(req), siteFromEnv: !!process.env.SITE_URL, pages: 1 + seo.BUDGETS.length + brands + list.length, phones: list.length, brands });
+  } catch (e) { next(e); }
+});
+app.put("/api/admin/seo", requireAdmin, async (req, res, next) => {
+  try {
+    const clean = (v, n) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+    const set = { title: clean(req.body?.title, 120), description: clean(req.body?.description, 320), keywords: clean(req.body?.keywords, 300), ogImage: clean(req.body?.ogImage, 500) };
+    if (set.ogImage && !/^https:\/\/\S+$/i.test(set.ogImage)) return res.status(400).json({ error: "رابط صورة المشاركة لازم يبدأ بـ https://" });
+    await meta.updateOne({ _id: "seo" }, { $set: set }, { upsert: true });
+    res.json({ ok: true, ...(await seoSettings()) });
+  } catch (e) { next(e); }
+});
+
+/* ---------- شريط إعلان أعلى الموقع + نسخة احتياطية ---------- */
+app.put("/api/admin/banner", requireAdmin, async (req, res, next) => {
+  try {
+    const text = String(req.body?.text ?? "").replace(/\s+/g, " ").trim();
+    if (text.length > 160) return res.status(400).json({ error: "نص الإعلان أطول من 160 حرف" });
+    const on = !!req.body?.on && !!text;
+    await meta.updateOne({ _id: "banner" }, { $set: { text, on, at: new Date() } }, { upsert: true });
+    res.json({ ok: true, text, on });
+  } catch (e) { next(e); }
+});
+app.get("/api/admin/banner", requireAdmin, async (req, res, next) => {
+  try { const b = await meta.findOne({ _id: "banner" }); res.json({ text: b?.text || "", on: !!b?.on }); } catch (e) { next(e); }
+});
+app.get("/api/admin/backup.json", requireAdmin, async (req, res, next) => {
+  try {
+    const [list, owner, seoDoc, banner, last] = await Promise.all([
+      phones.find({}, { projection: { _id: 0, key: 0, uploadId: 0 } }).limit(5000).toArray(),
+      meta.findOne({ _id: "owner" }), meta.findOne({ _id: "seo" }), meta.findOne({ _id: "banner" }), meta.findOne({ _id: "lastUpload" }),
+    ]);
+    const strip = (d) => (d ? Object.fromEntries(Object.entries(d).filter(([k]) => k !== "_id")) : null);
+    res.setHeader("Content-Disposition", `attachment; filename="backup-${new Date().toISOString().slice(0, 10)}.json"`);
+    res.json({ exportedAt: new Date(), phones: list, owner: strip(owner), seo: strip(seoDoc), banner: strip(banner), lastUpload: strip(last) });
   } catch (e) { next(e); }
 });
 

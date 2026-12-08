@@ -12,7 +12,7 @@
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;700&display=swap">
-<link rel="stylesheet" href="/style.css?v=5">
+<link rel="stylesheet" href="/style.css?v=6">
 <link rel="stylesheet" href="/admin.css?v=5">
 <script src="/theme.js"></script>
 </head>
@@ -76,6 +76,10 @@
       <button class="a-tab" type="button" role="tab" data-tab="site" aria-selected="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>
         <span>الموقع</span>
+      </button>
+      <button class="a-tab" type="button" role="tab" data-tab="settings" aria-selected="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg>
+        <span>الإعدادات</span>
       </button>
     </nav>
 
@@ -259,6 +263,60 @@
         <div class="msg" id="heroMsg" hidden></div>
       </div>
     </section>
+
+    <!-- ========== الإعدادات: الأمان والسيو والإعلان ========== -->
+    <section class="a-panel" id="p-settings" role="tabpanel" hidden>
+      <div class="a-card">
+        <h2>كلمة سر المدير</h2>
+        <p class="lead">كلمة السر الاحتياطية الثابتة هي <b>ADMIN_PASSWORD</b> في متغيرات البيئة، وبتشتغل دايمًا حتى لو غيّرت كلمتك. تقدر تحفظ كلمة سر خاصة بيك من هنا (مشفّرة في قاعدة البيانات)، ولو نسيتها ادخل بالاحتياطية وارجع اضبط غيرها.</p>
+        <p><span class="pill" id="pwState">…</span></p>
+        <div class="set-grid">
+          <div class="field"><label for="pwCur">كلمة السر الحالية</label><input id="pwCur" type="password" autocomplete="current-password" maxlength="100"></div>
+          <div class="field"><label for="pwNew">كلمة السر الجديدة (8 حروف على الأقل)</label><input id="pwNew" type="password" autocomplete="new-password" maxlength="100"></div>
+          <div class="field"><label for="pwNew2">تأكيد الجديدة</label><input id="pwNew2" type="password" autocomplete="new-password" maxlength="100"></div>
+        </div>
+        <div class="btns">
+          <button class="btn" id="pwSave" type="button">حفظ كلمة السر الجديدة</button>
+          <button class="btn ghost" id="pwReset" type="button">الرجوع للاحتياطية فقط</button>
+          <button class="btn ghost" id="logoutAll" type="button">خروج من كل الأجهزة</button>
+        </div>
+        <div class="msg" id="pwMsg" hidden></div>
+        <h3>آخر محاولات الدخول</h3>
+        <div class="tablebox"><table class="logtbl"><thead><tr><th>الوقت</th><th>النتيجة</th><th>الكلمة</th><th>IP</th></tr></thead><tbody id="logBody"></tbody></table></div>
+      </div>
+
+      <div class="a-card">
+        <h2>السيو (محركات البحث)</h2>
+        <p class="lead">العنوان والوصف بيظهروا في نتائج جوجل وعند مشاركة الرابط. الموقع بيولّد تلقائيًا صفحة لكل موبايل ولكل شركة ولكل ميزانية مع خريطة <b dir="ltr">sitemap.xml</b> و<b dir="ltr">robots.txt</b> وبيانات منظمة (JSON-LD).</p>
+        <div class="set-grid" id="seoStats"></div>
+        <div class="field"><label for="seoTitle">عنوان الصفحة الرئيسية</label><input id="seoTitle" type="text" maxlength="120" autocomplete="off"><div class="counter" id="seoTitleC"></div></div>
+        <div class="field"><label for="seoDesc">الوصف</label><textarea id="seoDesc" rows="3" maxlength="320"></textarea><div class="counter" id="seoDescC"></div></div>
+        <div class="field"><label for="seoKw">كلمات مفتاحية (مفصولة بفاصلة)</label><input id="seoKw" type="text" maxlength="300" autocomplete="off"></div>
+        <div class="field"><label for="seoImg">صورة المشاركة (رابط https، الأفضل 1200×630)</label><input id="seoImg" type="text" dir="ltr" inputmode="url" maxlength="500" placeholder="اتركها فاضية للصورة الافتراضية" autocomplete="off"></div>
+        <div class="serp" aria-label="معاينة نتيجة جوجل"><span class="u" id="serpU"></span><span class="t" id="serpT"></span><span class="d" id="serpD"></span></div>
+        <div class="btns">
+          <button class="btn" id="seoSave" type="button">حفظ إعدادات السيو</button>
+          <button class="btn ghost" id="seoDefault" type="button">الرجوع للافتراضي</button>
+          <a class="btn ghost" id="sitemapLink" href="/sitemap.xml" target="_blank" rel="noopener">فتح sitemap.xml</a>
+        </div>
+        <div class="msg" id="seoMsg" hidden></div>
+      </div>
+
+      <div class="a-card">
+        <h2>شريط إعلان أعلى الموقع</h2>
+        <p class="lead">رسالة قصيرة تظهر لكل الزوار فوق الهيدر (عرض، تنبيه تحديث أسعار…).</p>
+        <div class="field"><label for="bnText">نص الإعلان</label><input id="bnText" type="text" maxlength="160" autocomplete="off"></div>
+        <label class="check check-row"><input type="checkbox" id="bnOn"><span>إظهار الإعلان</span></label>
+        <div class="btns"><button class="btn" id="bnSave" type="button">حفظ الإعلان</button></div>
+        <div class="msg" id="bnMsg" hidden></div>
+      </div>
+
+      <div class="a-card">
+        <h2>نسخة احتياطية</h2>
+        <p class="lead">بتنزّل ملف JSON فيه كل الموبايلات وإعدادات الموقع والسيو (من غير كلمات السر والصور).</p>
+        <div class="btns"><a class="btn ghost" id="backupLink" href="/api/admin/backup.json" download>تحميل نسخة JSON</a></div>
+      </div>
+    </section>
   </div>
   <p class="a-dev">جميع الحقوق محفوظة للمطور <strong>محمد أحمد حلمي</strong></p>
 </main>
@@ -326,6 +384,6 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <script src="/lightbox.js?v=1"></script>
-<script src="/admin.js?v=4"></script>
+<script src="/admin.js?v=5"></script>
 </body>
 </html>

@@ -321,6 +321,8 @@ async function loadOwner() {
     if (!res.ok) return;
     const o = await res.json();
     document.querySelectorAll(".ownerName").forEach((n) => { n.textContent = o.name; });
+    const bn = $("siteBanner");
+    if (bn) { bn.textContent = o.banner || ""; bn.hidden = !o.banner; }
     const init = [...o.name][0] || "م";
     $("footInit").textContent = init; $("secInit").textContent = init;
     if (o.bio !== undefined) $("ownerBio").textContent = o.bio;
@@ -561,6 +563,11 @@ if (resetBtn) resetBtn.addEventListener("click", () => {
   if (typeof p.nocn === "boolean") flt.nocn = p.nocn;
   if (SORTS.includes(p.sort)) { sortKey = p.sort; $("sort").value = p.sort; }
   $("flt").querySelectorAll(".chip[data-k]").forEach((c) => c.setAttribute("aria-pressed", String(!!flt[c.dataset.k])));
+})();
+// رابط بميزانية جاهزة (من صفحات الميزانيات والموبايلات): /?budget=20000
+(function budgetFromUrl() {
+  const b = Number(new URLSearchParams(location.search).get("budget"));
+  if (Number.isFinite(b) && b >= 5000 && b <= 150000) { $("budget").value = b; $("slider").value = b; }
 })();
 paintFavChip();
 

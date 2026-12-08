@@ -202,3 +202,18 @@ button.a-stat.active{border-color:var(--warn);background:var(--warn-soft)}
   .a-head-act{width:100%}
   .a-head-act .btn{flex:1 1 140px;width:auto}
 }
+
+/* ===== تبويب الإعدادات ===== */
+.set-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.counter{color:var(--muted);font-size:.8rem;text-align:end}
+.counter.over{color:var(--warn)}
+.serp{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--bg);direction:rtl;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.serp .u{color:var(--muted);font-size:.8rem;direction:ltr;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.serp .t{color:#8ab4f8;font:600 1.1rem/1.5 var(--font-body);overflow-wrap:anywhere}
+.serp .d{color:var(--fg);opacity:.85;font-size:.9rem;line-height:1.7;overflow-wrap:anywhere}
+.logtbl{width:100%;border-collapse:collapse;font-size:.88rem}
+.logtbl th,.logtbl td{text-align:start;padding:8px 10px;border-bottom:1px solid var(--line)}
+.logtbl .ok{color:var(--ok)}.logtbl .no{color:var(--bad)}
+.pill{display:inline-block;border-radius:999px;padding:2px 12px;font-size:.8rem;font-weight:600;background:var(--surface-2);border:1px solid var(--line-strong)}
+.pill.ok{color:var(--ok)}
+.check-row{display:flex;align-items:center;gap:10px}
