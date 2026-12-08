@@ -189,3 +189,16 @@ legend{font:700 .9rem var(--font-display);padding:0 8px;color:var(--accent-t)}
 
 .a-dev{text-align:center;color:var(--muted);font-size:.88rem;margin:28px 0 0}
 .a-dev strong{color:var(--fg)}
+
+/* ===== ميزات جديدة في اللوحة ===== */
+.a-head-act{display:flex;gap:10px;flex-wrap:wrap}
+button.a-stat{font:inherit;color:inherit;text-align:start;cursor:pointer;transition:border-color .2s,background .2s,transform .2s var(--ease)}
+button.a-stat:hover{border-color:var(--warn);transform:translateY(-2px)}
+button.a-stat.active{border-color:var(--warn);background:var(--warn-soft)}
+.pthumb.zoomable{cursor:zoom-in;transition:border-color .2s,transform .2s var(--ease)}
+.pthumb.zoomable:hover{border-color:var(--accent-t);transform:scale(1.06)}
+.hero-prev img.zoomable,.edit-prev.zoomable,.avatar img.zoomable{cursor:zoom-in}
+@media(max-width:720px){
+  .a-head-act{width:100%}
+  .a-head-act .btn{flex:1 1 140px;width:auto}
+}

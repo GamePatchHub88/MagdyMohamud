@@ -101,7 +101,7 @@ $("pw").addEventListener("keydown", (e) => { if (e.key === "Enter") $("login").c
 $("logout").addEventListener("click", async () => { await api("/api/admin/logout", { method: "POST" }).catch(() => {}); showLogin(); });
 
 /* ================= الموبايلات ================= */
-let allPhones = [], lastUpload = null, editingId = null, shown = PAGE;
+let allPhones = [], lastUpload = null, editingId = null, shown = PAGE, staleOnly = false;
 const sel = new Set();
 
 const PHONE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M10.5 18.5h3"/></svg>';
@@ -110,6 +110,7 @@ const daysOld = (d) => (d ? (Date.now() - new Date(d).getTime()) / 864e5 : Infin
 function paintStats() {
   const box = $("phStats");
   box.replaceChildren();
+  if (!allPhones.some((p) => daysOld(p.priceDate) > 30)) staleOnly = false;
   const n = allPhones.length;
   const brands = new Set(allPhones.map((p) => p.brand)).size;
   const avg = n ? Math.round(allPhones.reduce((a, p) => a + p.price, 0) / n) : 0;
@@ -120,10 +121,19 @@ function paintStats() {
     ["عدد الشركات", fmt(brands), "", ""],
     ["متوسط السعر", fmt(avg), "جنيه مصري", ""],
     ["أسعار قديمة", fmt(stale), "أكتر من 30 يوم", stale ? "warn" : ""],
-  ].forEach(([k, v, sub, cls]) => {
-    const d = el("div", undefined, "a-stat " + cls);
+  ].forEach(([k, v, sub, cls], i) => {
+    // كارت «أسعار قديمة» بيتضغط عليه عشان يعرض الموبايلات القديمة بس
+    const clickable = i === 3 && stale > 0;
+    const d = el(clickable ? "button" : "div", undefined, "a-stat " + cls + (clickable && staleOnly ? " active" : ""));
+    if (clickable) {
+      d.type = "button";
+      d.setAttribute("aria-pressed", String(staleOnly));
+      d.title = "اضغط لعرض الموبايلات اللي سعرها قديم بس";
+      d.addEventListener("click", () => { staleOnly = !staleOnly; shown = PAGE; paintStats(); renderPhones(); });
+    }
     d.append(el("span", k), el("b", v));
-    if (sub) d.appendChild(el("small", sub));
+    const subTxt = clickable ? (staleOnly ? "اضغط لعرض الكل" : sub + " · اضغط للعرض") : sub;
+    if (subTxt) d.appendChild(el("small", subTxt));
     box.appendChild(d);
   });
 }
@@ -141,7 +151,7 @@ function paintBrands() {
 
 function filtered() {
   const q = $("q").value.trim().toLowerCase(), b = $("fBrandFilter").value;
-  let list = allPhones.filter((p) => (!b || p.brand === b) && (!q || `${p.brand} ${p.name} ${p.cpu || ""}`.toLowerCase().includes(q)));
+  let list = allPhones.filter((p) => (!b || p.brand === b) && (!staleOnly || daysOld(p.priceDate) > 30) && (!q || `${p.brand} ${p.name} ${p.cpu || ""}`.toLowerCase().includes(q)));
   const by = $("sortBy").value;
   const cmp = {
     brand: (x, y) => x.brand.localeCompare(y.brand, "ar") || x.price - y.price,
@@ -151,6 +161,17 @@ function filtered() {
     stale: (x, y) => String(x.priceDate || "").localeCompare(String(y.priceDate || "")),
   }[by];
   return list.sort(cmp);
+}
+
+// الضغط على صورة الموبايل في القائمة يفتحها ملء الشاشة، وتقدر تتنقّل بين صور الموبايلات الظاهرة
+function zoomPhone(node, p) {
+  if (!window.Lightbox) return;
+  Lightbox.bind(node, () => {
+    if (node.dataset.bad) return null;
+    const list = filtered().filter((x) => isHttps(x.image));
+    const items = list.map((x) => ({ src: x.image, alt: x.name, title: x.brand + " " + x.name, sub: fmt(x.price) + " ج.م" }));
+    return { items, index: Math.max(0, list.findIndex((x) => x.id === p.id)) };
+  }, "تكبير صورة " + p.name);
 }
 
 function row(p) {
@@ -164,8 +185,13 @@ function row(p) {
   if (isHttps(p.image)) {
     const img = document.createElement("img");
     img.src = p.image; img.alt = ""; img.loading = "lazy"; img.referrerPolicy = "no-referrer";
-    img.addEventListener("error", () => { th.replaceChildren(); th.insertAdjacentHTML("beforeend", PHONE_ICON); });
+    img.addEventListener("error", () => {
+      th.replaceChildren(); th.insertAdjacentHTML("beforeend", PHONE_ICON);
+      th.dataset.bad = "1"; th.classList.remove("zoomable");
+      th.removeAttribute("tabindex"); th.removeAttribute("role"); th.removeAttribute("aria-label");
+    });
     th.appendChild(img);
+    zoomPhone(th, p);
   } else th.insertAdjacentHTML("beforeend", PHONE_ICON);
 
   const info = el("div", undefined, "pinfo");
@@ -196,7 +222,10 @@ function row(p) {
       loadPhones();
     } catch (e) { toast(e.message, "bad"); }
   });
-  act.append(edit, del);
+  const dup = el("button", "نسخ", "btn ghost small"); dup.type = "button";
+  dup.title = "إضافة موبايل جديد بنفس البيانات دي";
+  dup.addEventListener("click", () => openPhone(null, p));
+  act.append(edit, dup, del);
   r.append(cb, th, info, price, meta, act);
   return r;
 }
@@ -275,15 +304,15 @@ function fillForm(p, keepBrand) {
   say($("editMsg"), "");
   paintEditImg();
 }
-function openPhone(p) {
+function openPhone(p, tpl) {
   editingId = p ? p.id : null;
-  fillForm(p || null);
-  $("dlgTitle").textContent = p ? "تعديل موبايل" : "إضافة موبايل جديد";
-  $("dlgSub").textContent = p ? p.brand + " · " + p.name : "الحقول اللي عليها * مطلوبة، والباقي اختياري";
+  fillForm(p || (tpl ? { ...tpl, priceDate: todayStr() } : null));
+  $("dlgTitle").textContent = p ? "تعديل موبايل" : tpl ? "إضافة نسخة من موبايل" : "إضافة موبايل جديد";
+  $("dlgSub").textContent = p ? p.brand + " · " + p.name : tpl ? "نسخة من: " + tpl.brand + " · " + tpl.name + ". غيّر الاسم أو الرام أو التخزين وبعدين احفظ." : "الحقول اللي عليها * مطلوبة، والباقي اختياري";
   $("editSaveNew").hidden = !!p;
   $("editSave").textContent = p ? "حفظ التعديل" : "إضافة الموبايل";
   $("phoneDlg").showModal();
-  (p ? $("fPrice") : $("fBrand")).focus({ preventScroll: true });
+  (p ? $("fPrice") : tpl ? $("fName") : $("fBrand")).focus({ preventScroll: true });
   renderPhones();
 }
 function closePhone() { if ($("phoneDlg").open) $("phoneDlg").close(); }
@@ -318,6 +347,49 @@ async function savePhone(again) {
 }
 $("editSave").addEventListener("click", () => savePhone(false));
 $("editSaveNew").addEventListener("click", () => savePhone(true));
+
+/* ---------- تصدير الموبايلات الظاهرة كملف CSV (بنفس أعمدة النموذج، فينفع ترفعه تاني) ---------- */
+function csvCell(v, isText) {
+  let s = v === undefined || v === null ? "" : String(v);
+  if (isText && /^[=+\-@\t\r]/.test(s)) s = "'" + s; // حماية من تنفيذ معادلات في Excel
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function exportCsv() {
+  const list = filtered();
+  if (!list.length) { toast("مفيش موبايلات للتصدير", "bad"); return; }
+  const head = ["brand", "name", "price", "ram", "storage", "cpu", "camera", "5g", "chinese", "url", "image", "date"];
+  const lines = list.map((p) => [
+    csvCell(p.brand, 1), csvCell(p.name, 1), p.price, p.ram, p.storage, csvCell(p.cpu, 1),
+    Number.isFinite(p.camera) ? p.camera : "", p.g5 ? 1 : 0, p.cn ? 1 : 0, csvCell(p.url, 1), csvCell(p.image, 1), csvCell(p.priceDate),
+  ].join(","));
+  const blob = new Blob(["\ufeff" + head.join(",") + "\n" + lines.join("\n") + "\n"], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "phones-" + todayStr() + ".csv";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast("تم تصدير " + fmt(list.length) + " موبايل");
+}
+$("exportCsv").addEventListener("click", exportCsv);
+
+// زر / يودّيك لخانة البحث بسرعة
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target;
+  if (t && (/^(input|textarea|select)$/i.test(t.tagName) || t.isContentEditable)) return;
+  if ($("app").hidden || $("p-phones").hidden || document.querySelector("dialog[open]")) return;
+  e.preventDefault(); $("q").focus(); $("q").select();
+});
+
+// الضغط على أي معاينة صورة (الموبايل، الهيرو، صاحب الموقع) يفتحها ملء الشاشة
+if (window.Lightbox) {
+  const zoomOne = (id, title) => Lightbox.bind($(id), () => {
+    const im = $(id), src = im.currentSrc || im.src;
+    return src && !im.hidden ? { items: [{ src, alt: "", title: typeof title === "function" ? title() : title }], index: 0 } : null;
+  }, "تكبير الصورة");
+  zoomOne("fImgPrev", "صورة الموبايل");
+  zoomOne("heroPrevImg", "صورة الهاتف في أول الموقع");
+  zoomOne("avatarImg", () => $("ownerName").value || "صورة صاحب الموقع");
+}
 
 /* ================= رفع الأسعار ================= */
 let checked = false;

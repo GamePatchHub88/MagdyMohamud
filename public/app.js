@@ -5,8 +5,48 @@ const fmtDate = (s) => {
   const d = new Date(s);
   return isNaN(d) ? "" : d.toLocaleDateString("ar-EG-u-nu-latn", { day: "numeric", month: "long", year: "numeric" });
 };
-const flt = { g5: false, nocn: true };
+const flt = { g5: false, nocn: true, fav: false };
 let R = [];
+const PAGE_RES = 8;
+let sortKey = "best", limit = PAGE_RES, shownList = [];
+
+// تخزين بسيط في المتصفح (المفضلة وآخر ميزانية). لو التخزين مش متاح بنكمّل عادي من غيره.
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* التخزين غير متاح */ } },
+};
+const pkey = (x) => [x.brand, x.name, x.ram, x.storage].join("|").toLowerCase();
+const favs = new Set((() => { const a = store.get("mf-fav", []); return Array.isArray(a) ? a.filter((k) => typeof k === "string").slice(0, 200) : []; })());
+const saveFavs = () => store.set("mf-fav", [...favs]);
+function savePrefs() { store.set("mf-prefs", { b: Number($("budget").value) || 0, g5: flt.g5, nocn: flt.nocn, sort: sortKey }); }
+function setFav(on) { flt.fav = on; const c = $("favChip"); if (c) c.setAttribute("aria-pressed", String(on)); }
+function paintFavChip() {
+  const c = $("favChip");
+  if (!c) return;
+  const n = R.length ? R.filter((x) => favs.has(pkey(x))).length : favs.size;
+  c.textContent = "♥ المفضلة" + (n ? " (" + fmt(n) + ")" : "");
+}
+
+// ترتيب النتائج
+const SORTS = ["best", "price-asc", "price-desc", "ram", "storage", "date"];
+const CMP = {
+  best: (a, b) => score(b) - score(a) || b.price - a.price,
+  "price-asc": (a, b) => a.price - b.price || score(b) - score(a),
+  "price-desc": (a, b) => b.price - a.price || score(b) - score(a),
+  ram: (a, b) => b.ram - a.ram || score(b) - score(a),
+  storage: (a, b) => b.storage - a.storage || score(b) - score(a),
+  date: (a, b) => String(b.priceDate || "").localeCompare(String(a.priceDate || "")) || score(b) - score(a),
+};
+
+// رسالة صغيرة تظهر لحظات
+let toastT = 0;
+function toast(msg) {
+  const t = $("pubToast");
+  if (!t) return;
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toastT);
+  toastT = setTimeout(() => { t.hidden = true; }, 2600);
+}
 const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // صورة الهاتف في الهيرو بتتجلب من الإنترنت. بنجرّب الروابط بالترتيب، وكل رابط ليه مهلة 6 ثواني،
@@ -69,14 +109,50 @@ function el(tag, cls, text) {
   return e;
 }
 
-function card(x, i, extra, animate) {
-  const li = el("li", "card" + (i === 0 && !extra ? " top" : "") + (animate ? " enter" : ""));
+const HEART = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 5.6a5 5 0 00-7.1 0L12 7.3l-1.7-1.7a5 5 0 10-7.1 7.1L12 21.5l8.8-8.8a5 5 0 000-7.1z"/></svg>';
+const SHARE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>';
+function actBtn(cls, svg, label) {
+  const b = el("button", "act-btn " + cls);
+  b.type = "button";
+  b.insertAdjacentHTML("beforeend", svg);
+  b.appendChild(el("span", "", label));
+  return b;
+}
+
+// الضغط على صورة الموبايل يفتحها ملء الشاشة، ومعاها باقي صور النتائج الحالية للتنقّل بينها
+function bindZoom(im, x) {
+  if (!window.Lightbox) return;
+  Lightbox.bind(im, () => {
+    const list = shownList.includes(x) ? shownList : [x];
+    const items = list.map((p) => ({
+      src: phoneSrc(p) || fallbackPhoneSvg(p), fallback: fallbackPhoneSvg(p), alt: p.name, title: p.name,
+      sub: [p.brand, fmt(p.price) + " جنيه"].filter(Boolean).join(" · "),
+    }));
+    return { items, index: list.indexOf(x) };
+  }, "تكبير صورة " + x.name);
+}
+
+async function shareCard(x) {
+  const text = `${x.name} (${x.brand}) — ${fmt(x.price)} جنيه` + (x.url && /^https:\/\//.test(x.url) ? "\nالمصدر: " + x.url : "");
+  const url = location.href.split("#")[0];
+  if (navigator.share) {
+    try { await navigator.share({ title: x.name, text, url }); return; }
+    catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  try { await navigator.clipboard.writeText(text + "\n" + url); toast("تم نسخ بيانات الموبايل"); }
+  catch { toast("تعذّر النسخ، انسخ رابط الصفحة من المتصفح"); }
+}
+
+function card(x, i, extra, animate, top) {
+  const li = el("li", "card" + (top ? " top" : "") + (animate ? " enter" : ""));
   li.style.setProperty("--i", Math.min(i, 9));
   const head = el("div", "head");
-  head.appendChild(phoneImgEl(x, "pic"));
+  const pic = phoneImgEl(x, "pic");
+  bindZoom(pic, x);
+  head.appendChild(pic);
   const l = el("div", "hl");
   const h = el("h2", "name", x.name);
-  if (i === 0 && !extra) h.appendChild(el("span", "badge", "الأفضل"));
+  if (top) h.appendChild(el("span", "badge", "الأفضل"));
   if (extra) h.appendChild(el("span", "badge warn", "أغلى من ميزانيتك"));
   l.append(h, el("div", "brand", x.brand));
   const p = el("div", "price", fmt(x.price) + " ");
@@ -106,7 +182,24 @@ function card(x, i, extra, animate) {
   fill.style.setProperty("--w", pts + "%");
   bar.appendChild(fill);
   meter.append(el("span", "", "التقييم " + pts + "/100"), bar);
-  li.append(head, dl, meter, src);
+  const acts = el("div", "acts");
+  const k = pkey(x);
+  const fav = actBtn("fav", HEART, "");
+  const paintFav = () => {
+    const on = favs.has(k);
+    fav.setAttribute("aria-pressed", String(on));
+    fav.lastChild.textContent = on ? "في المفضلة" : "حفظ في المفضلة";
+  };
+  paintFav();
+  fav.addEventListener("click", () => {
+    if (favs.has(k)) favs.delete(k); else favs.add(k);
+    saveFavs(); paintFavChip();
+    if (flt.fav) render(false, true); else paintFav();
+  });
+  const share = actBtn("share", SHARE, "مشاركة");
+  share.addEventListener("click", () => shareCard(x));
+  acts.append(fav, share);
+  li.append(head, dl, meter, acts, src);
   return li;
 }
 
@@ -236,6 +329,7 @@ async function loadOwner() {
       [["footImg", "footInit"], ["secImg", "secInit"]].forEach(([i]) => {
         const img = $(i);
         img.alt = o.name; img.src = src; img.hidden = false;
+        if (window.Lightbox) Lightbox.bind(img, () => ({ items: [{ src, alt: o.name, title: o.name, sub: "صاحب الموقع" }], index: 0 }), "تكبير صورة " + o.name);
         img.addEventListener("error", () => { img.hidden = true; }, { once: true });
       });
     }
@@ -243,28 +337,47 @@ async function loadOwner() {
 }
 
 // animate: كروت النتائج تدخل بحركة (بنوقفها أثناء سحب الميزانية عشان ما يحصلش وميض)
-function render(animate) {
+// keepLimit: «عرض المزيد» والمفضلة بيحافظوا على عدد الكروت الظاهرة
+function render(animate, keepLimit) {
+  if (!keepLimit) limit = PAGE_RES;
   const budget = Math.max(0, Number($("budget").value) || 0);
   const floor = budget * Number($("min").value);
   const brand = $("brand").value;
   const ok = (x) => (!brand || x.brand === brand) && (!flt.g5 || x.g5) && (!flt.nocn || !x.cn);
-  const list = R.filter((x) => ok(x) && x.price <= budget && x.price >= floor)
-    .sort((a, b) => score(b) - score(a) || b.price - a.price).slice(0, 8);
+  const inBudget = R.filter((x) => ok(x) && x.price <= budget && x.price >= floor).sort(CMP.best);
   const stretch = R.filter((x) => ok(x) && x.price > budget && x.price <= budget * 1.12)
     .sort((a, b) => score(b) - score(a))[0];
-  const showStretch = stretch && (!list[0] || score(stretch) - score(list[0]) >= 8);
+  const showStretch = !flt.fav && stretch && (!inBudget[0] || score(stretch) - score(inBudget[0]) >= 8);
 
-  updateFloat(budget, list.length);
-  renderMini(list);
-  $("summary").textContent = list.length ? `لقينا ${fmt(list.length)} موبايل في حدود ${fmt(budget)} جنيه، الأفضل في الأول.` : "";
+  const cmp = CMP[sortKey] || CMP.best;
+  const all = (flt.fav ? R.filter((x) => ok(x) && favs.has(pkey(x))) : inBudget).slice().sort(cmp);
+  const list = all.slice(0, limit);
+  shownList = showStretch ? [...list, stretch] : list.slice();
+
+  updateFloat(budget, inBudget.length);
+  renderMini(inBudget);
+  const sortTxt = sortKey === "best" ? "الأفضل في الأول." : "مرتبة حسب: " + $("sort").selectedOptions[0].textContent + ".";
+  let sum = "";
+  if (flt.fav) sum = all.length ? `مفضلتك: ${fmt(all.length)} موبايل (من غير التقيّد بالميزانية). ${sortTxt}` : "";
+  else if (all.length) sum = `لقينا ${fmt(all.length)} موبايل في حدود ${fmt(budget)} جنيه` + (all.length > list.length ? `، بنعرض أول ${fmt(list.length)}. ` : "، ") + sortTxt;
+  $("summary").textContent = sum;
   const ol = $("results");
   ol.replaceChildren();
-  if (!list.length) ol.appendChild(el("li", "empty", "مفيش موبايلات جديدة في الحدود دي. جرّب ترفع الميزانية، أو تختار \"أي سعر أقل\"، أو تشيل الفلاتر."));
-  list.forEach((x, i) => ol.appendChild(card(x, i, false, animate)));
+  if (!list.length) ol.appendChild(el("li", "empty", flt.fav
+    ? "لسه ما حفظتش أي موبايل في المفضلة. اضغط «حفظ في المفضلة» على أي كارت وهتلاقيه هنا."
+    : "مفيش موبايلات جديدة في الحدود دي. جرّب ترفع الميزانية، أو تختار \"أي سعر أقل\"، أو تشيل الفلاتر."));
+  list.forEach((x, i) => ol.appendChild(card(x, i, false, animate, i === 0 && sortKey === "best" && !flt.fav)));
   if (showStretch) {
     ol.appendChild(el("li", "summary", "لو تقدر تزود شوية، ده أحسن بفرق بسيط في السعر:"));
-    ol.appendChild(card(stretch, 0, true, animate));
+    ol.appendChild(card(stretch, 0, true, animate, false));
   }
+  const more = $("moreRes");
+  if (more) {
+    more.hidden = all.length <= limit;
+    more.textContent = "عرض المزيد (" + fmt(all.length - limit) + " متبقي)";
+  }
+  paintFavChip();
+  savePrefs();
 }
 
 async function load() {
@@ -293,10 +406,12 @@ async function load() {
   }
 }
 
-$("budget").addEventListener("input", (e) => { $("slider").value = e.target.value; render(false); });
-$("slider").addEventListener("input", (e) => { $("budget").value = e.target.value; render(false); });
+$("budget").addEventListener("input", (e) => { $("slider").value = e.target.value; setFav(false); render(false); });
+$("slider").addEventListener("input", (e) => { $("budget").value = e.target.value; setFav(false); render(false); });
 $("brand").addEventListener("change", () => render(true));
-$("min").addEventListener("change", () => render(true));
+$("min").addEventListener("change", () => { setFav(false); render(true); });
+$("sort").addEventListener("change", () => { sortKey = SORTS.includes($("sort").value) ? $("sort").value : "best"; render(true); });
+$("moreRes").addEventListener("click", () => { limit += PAGE_RES; render(false, true); });
 $("flt").addEventListener("click", (e) => {
   const b = e.target.closest(".chip");
   if (!b) return;
@@ -386,7 +501,7 @@ function sky(cv, dense) {
 
 // ميزانيات سريعة في الهيرو
 document.querySelectorAll(".quick .chip[data-b]").forEach((a) => a.addEventListener("click", () => {
-  $("budget").value = a.dataset.b; $("slider").value = a.dataset.b; render(true);
+  $("budget").value = a.dataset.b; $("slider").value = a.dataset.b; setFav(false); render(true);
 }));
 
 // بحث سريع من الهيرو: اكتب الميزانية واضغط، ينقلك للنتائج
@@ -398,6 +513,7 @@ document.querySelectorAll(".quick .chip[data-b]").forEach((a) => a.addEventListe
     if (!v) { hb.focus(); return; }
     const b = Math.min(150000, Math.max(5000, v));
     hb.value = b; $("budget").value = b; $("slider").value = b;
+    setFav(false);
     render(true);
     $("search").scrollIntoView({ behavior: "smooth", block: "start" });
   };
@@ -408,7 +524,8 @@ document.querySelectorAll(".quick .chip[data-b]").forEach((a) => a.addEventListe
 // مسح الفلاتر: يرجّع الوضع الافتراضي
 const resetBtn = $("resetFlt");
 if (resetBtn) resetBtn.addEventListener("click", () => {
-  flt.g5 = false; flt.nocn = true;
+  flt.g5 = false; flt.nocn = true; flt.fav = false;
+  sortKey = "best"; $("sort").value = "best";
   $("flt").querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(!!flt[c.dataset.k])));
   $("brand").value = ""; $("min").value = "0.8";
   render(true);
@@ -422,6 +539,30 @@ if (resetBtn) resetBtn.addEventListener("click", () => {
   window.addEventListener("scroll", sync, { passive: true });
   sync();
 })();
+
+// صورة الهاتف في الهيرو: الضغط عليها (أو على زر التكبير) يفتحها ملء الشاشة
+(function () {
+  const btn = $("phoneZoom"), im = $("phoneImg");
+  if (!btn || !im || !window.Lightbox) return;
+  Lightbox.bind(btn, () => {
+    const src = im.currentSrc || im.src;
+    return src ? { items: [{ src, alt: "صورة الهاتف", title: "" }], index: 0 } : null;
+  }, "عرض صورة الهاتف ملء الشاشة");
+  im.parentElement.addEventListener("click", (e) => { if (!e.target.closest(".screen-zoom")) btn.click(); });
+})();
+
+// آخر ميزانية وفلاتر وترتيب اختارها الزائر
+(function restorePrefs() {
+  const p = store.get("mf-prefs", null);
+  if (!p || typeof p !== "object") return;
+  const b = Number(p.b);
+  if (Number.isFinite(b) && b >= 5000 && b <= 150000) { $("budget").value = b; $("slider").value = b; }
+  if (typeof p.g5 === "boolean") flt.g5 = p.g5;
+  if (typeof p.nocn === "boolean") flt.nocn = p.nocn;
+  if (SORTS.includes(p.sort)) { sortKey = p.sort; $("sort").value = p.sort; }
+  $("flt").querySelectorAll(".chip[data-k]").forEach((c) => c.setAttribute("aria-pressed", String(!!flt[c.dataset.k])));
+})();
+paintFavChip();
 
 const yr = $("year");
 if (yr) yr.textContent = new Date().getFullYear();

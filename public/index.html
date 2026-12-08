@@ -12,7 +12,7 @@
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;700&display=swap">
-<link rel="stylesheet" href="/style.css?v=3">
+<link rel="stylesheet" href="/style.css?v=4">
 <script src="/theme.js"></script>
 </head>
 <body>
@@ -77,10 +77,11 @@
       </div>
 
       <div class="scene">
-        <div class="phone" role="img" aria-label="هاتف يعرض صورة من الإنترنت">
+        <div class="phone" role="group" aria-label="هاتف يعرض صورة">
           <i class="notch"></i>
           <div class="screen">
-            <img id="phoneImg" alt="">
+            <img id="phoneImg" alt="صورة الهاتف">
+            <button class="screen-zoom" id="phoneZoom" type="button" aria-label="عرض صورة الهاتف ملء الشاشة" title="ملء الشاشة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
             <i class="shine" aria-hidden="true"></i>
             <div class="lock"><span class="lk-time" id="lkTime">09:41</span><span class="lk-date" id="lkDate"></span></div>
             <div class="notif">
@@ -139,6 +140,7 @@
           <div class="chips" id="flt">
             <button class="chip" data-k="g5" type="button" aria-pressed="false">5G فقط</button>
             <button class="chip" data-k="nocn" type="button" aria-pressed="true">استبعاد النسخ الصينية</button>
+            <button class="chip" id="favChip" data-k="fav" type="button" aria-pressed="false">♥ المفضلة</button>
           </div>
           <button class="chip reset" id="resetFlt" type="button">مسح الفلاتر</button>
           <div class="row">
@@ -150,12 +152,22 @@
                 <option value="0.9">حتى 10% أرخص من ميزانيتي</option>
                 <option value="0">أي سعر أقل</option>
               </select></div>
+            <div class="field"><label for="sort">ترتيب النتائج</label>
+              <select id="sort">
+                <option value="best" selected>الأفضل تقييمًا</option>
+                <option value="price-asc">الأرخص أولًا</option>
+                <option value="price-desc">الأغلى أولًا</option>
+                <option value="ram">الأعلى رامًا</option>
+                <option value="storage">الأكبر تخزينًا</option>
+                <option value="date">الأحدث سعرًا</option>
+              </select></div>
           </div>
         </div>
       </div>
 
       <div class="summary" id="summary" aria-live="polite">جارٍ تحميل الأسعار…</div>
       <ol class="list" id="results"></ol>
+      <button class="btn ghost more-res" id="moreRes" type="button" hidden></button>
     </div>
   </section>
 
@@ -272,6 +284,9 @@
 
 <a class="to-top" id="toTop" href="#top" aria-label="العودة لأعلى الصفحة" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></a>
 
-<script src="/app.js?v=3"></script>
+<div class="pub-toast" id="pubToast" role="status" aria-live="polite" hidden></div>
+
+<script src="/lightbox.js?v=1"></script>
+<script src="/app.js?v=4"></script>
 </body>
 </html>
