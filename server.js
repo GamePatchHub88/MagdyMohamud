@@ -110,7 +110,7 @@ app.post("/api/admin/logout", (req, res) => {
 app.get("/api/admin/me", requireAdmin, (req, res) => res.json({ ok: true }));
 
 /* ---------- قاعدة البيانات ---------- */
-let phones, meta;
+let phones, meta, dbh;
 let dbReady = null;
 // اتصال كسول ومُخزَّن: على Vercel كل instance بيتصل مرة واحدة ويعيد استخدامه
 function getDb() {
@@ -119,6 +119,7 @@ function getDb() {
       const client = new MongoClient(MONGODB_URI, { serverSelectionTimeoutMS: 8000, maxPoolSize: 5 });
       await client.connect();
       const db = client.db(MONGODB_DB);
+      dbh = db;
       phones = db.collection("phones");
       meta = db.collection("meta");
       await phones.createIndex({ key: 1 }, { unique: true });
@@ -217,6 +218,105 @@ app.put("/api/admin/phones/:id", requireAdmin, async (req, res, next) => {
     catch (e) { if (e && e.code === 11000) return res.status(409).json(dup); throw e; }
     const d = await phones.findOne({ _id });
     res.json({ ok: true, phone: { id: String(d._id), ...d, _id: undefined, key: undefined, uploadId: undefined } });
+  } catch (e) { next(e); }
+});
+
+// إضافة موبايل واحد يدويًا (نفس قواعد التحقق بتاعة التعديل)
+app.post("/api/admin/phones", requireAdmin, async (req, res, next) => {
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const r = validatePhoneEdit(req.body || {}, {}, today, brandAr);
+    if (r.error) return res.status(400).json({ error: r.error });
+    const dup = { error: "الموبايل ده موجود بالفعل (نفس الشركة والاسم والرام والتخزين). عدّله من القائمة بدل ما تضيفه تاني." };
+    if (await phones.findOne({ key: r.set.key }, { projection: { _id: 1 } })) return res.status(409).json(dup);
+    let ins;
+    try { ins = await phones.insertOne({ ...r.set, uploadId: "manual", updatedAt: new Date() }); }
+    catch (e) { if (e && e.code === 11000) return res.status(409).json(dup); throw e; }
+    const d = await phones.findOne({ _id: ins.insertedId });
+    res.status(201).json({ ok: true, phone: { id: String(d._id), ...d, _id: undefined, key: undefined, uploadId: undefined } });
+  } catch (e) { next(e); }
+});
+
+/* ---------- مساحة التخزين وسرعة الموقع ---------- */
+// عناصر الإعدادات والصور المخزّنة في meta (اللي ينفع تتحذف من اللوحة)
+const META_ITEMS = {
+  "media:ownerPhoto": { id: "ownerPhoto", label: "صورة صاحب الموقع", type: "media" },
+  "media:heroImage": { id: "heroImage", label: "صورة الهاتف في الهيرو", type: "media" },
+  "meta:owner": { id: "owner", label: "اسم ونبذة صاحب الموقع", type: "meta" },
+  "meta:lastUpload": { id: "lastUpload", label: "سجل آخر رفع للأسعار", type: "meta" },
+};
+const BSON_SIZE = { $bsonSize: "$$ROOT" };
+
+app.get("/api/admin/storage", requireAdmin, async (req, res, next) => {
+  try {
+    // سرعة الاتصال بالقاعدة: 3 قياسات
+    const pings = [];
+    for (let i = 0; i < 3; i++) {
+      const t = process.hrtime.bigint();
+      await dbh.command({ ping: 1 });
+      pings.push(Number(process.hrtime.bigint() - t) / 1e6);
+    }
+    // زمن جلب قائمة الموبايلات العامة وحجمها (زي ما الزائر بياخدها)
+    const t1 = process.hrtime.bigint();
+    const pub = await phones.find({}, { projection: { _id: 0, key: 0, uploadId: 0 } }).sort({ price: 1 }).toArray();
+    const queryMs = Number(process.hrtime.bigint() - t1) / 1e6;
+    const payloadBytes = Buffer.byteLength(JSON.stringify({ phones: pub }));
+
+    let db = null;
+    try {
+      const st = await dbh.command({ dbStats: 1 });
+      db = { dataSize: st.dataSize, storageSize: st.storageSize, indexSize: st.indexSize, objects: st.objects, collections: st.collections };
+    } catch { /* بعض الاستضافات بتمنع dbStats */ }
+
+    const [pRows, mRows] = await Promise.all([
+      phones.aggregate([{ $project: { brand: 1, name: 1, ram: 1, storage: 1, price: 1, size: BSON_SIZE } }]).toArray(),
+      meta.aggregate([{ $project: { size: BSON_SIZE, kind: 1, file: 1, at: 1 } }]).toArray(),
+    ]);
+    const items = pRows.map((d) => ({
+      key: "phone:" + d._id, type: "phone", label: `${d.brand} ${d.name}`,
+      sub: `${d.ram}/${d.storage} GB · ${Number(d.price).toLocaleString("en-US")} ج.م`, bytes: d.size,
+    }));
+    mRows.forEach((d) => {
+      const k = Object.keys(META_ITEMS).find((x) => META_ITEMS[x].id === d._id);
+      if (!k) return;
+      const m = META_ITEMS[k];
+      let sub = d.at ? "اتحدّث: " + new Date(d.at).toISOString().slice(0, 10) : "";
+      if (d._id === "heroImage") sub = d.kind === "url" ? "رابط خارجي (مش بياخد مساحة)" : "صورة مرفوعة · " + sub;
+      if (d._id === "lastUpload" && d.file) sub = "الملف: " + d.file;
+      items.push({ key: k, type: m.type, label: m.label, sub, bytes: d.size });
+    });
+    const sum = (t) => items.filter((i) => i.type === t).reduce((a, i) => a + i.bytes, 0);
+    const mem = process.memoryUsage();
+    res.json({
+      db,
+      limitBytes: (Number(process.env.STORAGE_LIMIT_MB) || 512) * 1048576,
+      speed: {
+        pingAvg: pings.reduce((a, b) => a + b, 0) / pings.length, pingMin: Math.min(...pings), pingMax: Math.max(...pings),
+        queryMs, payloadBytes, phonesCount: pub.length,
+      },
+      server: { uptimeSec: Math.round(process.uptime()), rssBytes: mem.rss, heapBytes: mem.heapUsed, node: process.version },
+      totals: { phones: sum("phone"), media: sum("media"), meta: sum("meta") },
+      items,
+    });
+  } catch (e) { next(e); }
+});
+
+// حذف عناصر متعددة من القاعدة: موبايلات (phone:<id>) وصور وإعدادات (media:/meta:)
+app.post("/api/admin/items/delete", requireAdmin, async (req, res, next) => {
+  try {
+    const items = Array.isArray(req.body?.items) ? req.body.items.map(String) : [];
+    if (!items.length) return res.status(400).json({ error: "اختار عنصر واحد على الأقل" });
+    if (items.length > 400) return res.status(400).json({ error: "أقصى عدد في الطلب الواحد 400 عنصر" });
+    const phoneIds = [], metaIds = [];
+    for (const it of items) {
+      if (it.startsWith("phone:") && ObjectId.isValid(it.slice(6))) phoneIds.push(new ObjectId(it.slice(6)));
+      else if (META_ITEMS[it]) metaIds.push(META_ITEMS[it].id);
+    }
+    const [a, b] = await Promise.all([
+      phoneIds.length ? phones.deleteMany({ _id: { $in: phoneIds } }) : { deletedCount: 0 },
+      metaIds.length ? meta.deleteMany({ _id: { $in: metaIds } }) : { deletedCount: 0 },
+    ]);
+    res.json({ ok: true, deleted: a.deletedCount + b.deletedCount, phones: a.deletedCount, others: b.deletedCount });
   } catch (e) { next(e); }
 });
 
