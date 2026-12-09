@@ -12,6 +12,12 @@
     var b = document.getElementById("themeBtn");
     if (b) b.setAttribute("aria-pressed", t === "dark" ? "true" : "false");
   }
+  // الخطوط: بتتحمّل بدون ما تعطّل ظهور الصفحة (الرابط في HTML بـ media=print وهنا بنفعّله بعد التحميل)
+  var fl = document.querySelector("link[data-fonts]");
+  if (fl) {
+    var on = function () { fl.media = "all"; };
+    if (fl.sheet) on(); else { fl.addEventListener("load", on); setTimeout(on, 4000); }
+  }
   var saved = "";
   try { saved = localStorage.getItem(KEY) || ""; } catch (e) { /* التخزين غير متاح */ }
   apply(saved === "light" ? "light" : "dark");

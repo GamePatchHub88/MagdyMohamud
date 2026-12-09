@@ -63,7 +63,13 @@ const PHONE_IMAGES = [
 // الترتيب (من 100): المعالج 30 + الرام 25 + التخزين 20 + الكاميرا 15 + 5G 10.
 // لو المعالج أو الكاميرا مش متسجّلين لموبايل، بنحسب له من باقي المواصفات بس (من غير ما نخمّن رقم).
 const camScore = (mp) => Math.min(1, Math.max(0, Math.log(mp / 8) / Math.log(200 / 8)));
+const _sc = new WeakMap();
 function score(x) {
+  let v = _sc.get(x);
+  if (v === undefined) { v = calcScore(x); _sc.set(x, v); }
+  return v;
+}
+function calcScore(x) {
   const parts = [
     [25, Math.min(x.ram, 16) / 16],
     [20, Math.sqrt(Math.min(x.storage, 512) / 512)],
@@ -267,6 +273,23 @@ function probeImage(url, ms) {
   });
 }
 
+// طلب /api/site مرة واحدة بس (الصورة والاسم والشريط بيستخدموه)
+let _site = null;
+const getSite = () => (_site || (_site = fetch("/api/site").then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+
+// أول صورة تتحمّل بنجاح تكسب (بالتوازي) بدل التجربة واحدة ورا التانية
+function firstLoaded(urls, ms) {
+  return new Promise((resolve) => {
+    let left = urls.length, done = false;
+    if (!left) return resolve("");
+    const fin = (u) => { if (!done) { done = true; resolve(u); } };
+    const t = setTimeout(() => fin(""), ms);
+    urls.forEach((u) => probeImage(u, ms).then((ok) => {
+      if (ok) { clearTimeout(t); fin(u); } else if (--left === 0) { clearTimeout(t); fin(""); }
+    }));
+  });
+}
+
 async function loadPhoneImage() {
   const img = $("phoneImg");
   if (!img) return;
@@ -276,18 +299,14 @@ async function loadPhoneImage() {
   img.decoding = "async";
   let src = "";
   // الصورة اللي اختارها المدير من لوحة التحكم (لو موجودة) ليها الأولوية
-  const list = PHONE_IMAGES.slice();
-  try {
-    const r = await fetch("/api/site");
-    if (r.ok) {
-      const o = await r.json();
-      if (o.hero === "file") list.unshift("/api/hero-image?v=" + o.heroV);
-      else if (o.hero === "url" && /^https:\/\//.test(o.heroUrl || "")) list.unshift(o.heroUrl);
-    }
-  } catch { /* نكمّل بالصور الافتراضية */ }
-  for (const u of list) {
-    if (await probeImage(u, 6000)) { src = u; break; }
+  const o = await getSite();
+  let mine = "";
+  if (o) {
+    if (o.hero === "file") mine = "/api/hero-image?v=" + o.heroV;
+    else if (o.hero === "url" && /^https:\/\//.test(o.heroUrl || "")) mine = o.heroUrl;
   }
+  if (mine) src = await firstLoaded([mine], 6000);
+  if (!src) src = await firstLoaded(PHONE_IMAGES, 6000);
   if (!src) { src = wallpaperSvg(); screen.classList.add("fallback"); }
   img.src = src;
   screen.classList.remove("loading");
@@ -317,12 +336,20 @@ function initReveal() {
   });
 }
 
+// إيقاف الحركات المستمرة لما قسمها يبقى برّه الشاشة (نفس الشكل، استهلاك أقل)
+function pauseOffscreen() {
+  if (!("IntersectionObserver" in window)) return;
+  [[".hero", "hero-off"], [".strip", "strip-off"], [".cta", "cta-off"]].forEach(([sel, cls]) => {
+    const n = document.querySelector(sel);
+    if (n) new IntersectionObserver(([e]) => document.documentElement.classList.toggle(cls, !e.isIntersecting), { rootMargin: "60px" }).observe(n);
+  });
+}
+
 // اسم وصورة صاحب الموقع (بيتغيروا من لوحة المدير) — في قسم صاحب الموقع والفوتر
 async function loadOwner() {
   try {
-    const res = await fetch("/api/site");
-    if (!res.ok) return;
-    const o = await res.json();
+    const o = await getSite();
+    if (!o) return;
     document.querySelectorAll(".ownerName").forEach((n) => { n.textContent = o.name; });
     const bn = $("siteBanner");
     if (bn) { bn.textContent = o.banner || ""; bn.hidden = !o.banner; }
@@ -412,8 +439,10 @@ async function load() {
   }
 }
 
-$("budget").addEventListener("input", (e) => { $("slider").value = e.target.value; setFav(false); render(false); });
-$("slider").addEventListener("input", (e) => { $("budget").value = e.target.value; setFav(false); render(false); });
+let _rr = 0;
+const renderSoon = () => { if (!_rr) _rr = requestAnimationFrame(() => { _rr = 0; render(false); }); };
+$("budget").addEventListener("input", (e) => { $("slider").value = e.target.value; setFav(false); renderSoon(); });
+$("slider").addEventListener("input", (e) => { $("budget").value = e.target.value; setFav(false); renderSoon(); });
 $("brand").addEventListener("change", () => render(true));
 $("min").addEventListener("change", () => { setFav(false); render(true); });
 $("sort").addEventListener("change", () => { sortKey = SORTS.includes($("sort").value) ? $("sort").value : "best"; render(true); });
@@ -484,8 +513,11 @@ function sky(cv, dense) {
     }
     t += 0.033;
   };
-  const loop = (ts) => { raf = requestAnimationFrame(loop); if (ts - last < 33) return; last = ts; draw(); };
-  const start = () => { if (!raf && !reduceMotion && vis && !document.hidden) raf = requestAnimationFrame(loop); };
+  const light = () => document.documentElement.getAttribute("data-theme") === "light"; // الخلفية مخفية في الثيم الفاتح
+  let scrolling = false, st = 0;
+  const gap = lite ? 40 : 33;
+  const loop = (ts) => { raf = requestAnimationFrame(loop); if (ts - last < gap) return; last = ts; draw(); };
+  const start = () => { if (!raf && !reduceMotion && vis && !document.hidden && !light() && !scrolling) raf = requestAnimationFrame(loop); };
   const stop = () => { cancelAnimationFrame(raf); raf = 0; };
   const build = () => {
     const nw = cv.clientWidth, nh = cv.clientHeight;
@@ -501,6 +533,11 @@ function sky(cv, dense) {
   if ("ResizeObserver" in window) new ResizeObserver(build).observe(cv); else { addEventListener("resize", build); build(); }
   if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => { vis = e.isIntersecting; vis ? start() : stop(); }).observe(cv);
   document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
+  new MutationObserver(() => (light() ? stop() : start())).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  if (lite) addEventListener("scroll", () => { // على الأجهزة الضعيفة: نوقف التلألؤ لحظة التمرير عشان التمرير يفضل ناعم
+    if (!scrolling) { scrolling = true; stop(); }
+    clearTimeout(st); st = setTimeout(() => { scrolling = false; start(); }, 160);
+  }, { passive: true });
   if (fine && !reduceMotion) addEventListener("mousemove", (e) => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; }, { passive: true });
   start();
 }
@@ -584,6 +621,7 @@ initProgress();
 tickLock();
 setInterval(tickLock, 30000);
 initReveal();
-loadImgMap().then(() => { if (R.length) render(false); });
+pauseOffscreen();
+loadImgMap().then(() => { if (R.length && Object.keys(IMG_MAP).length) render(false); });
 load();
 loadOwner();

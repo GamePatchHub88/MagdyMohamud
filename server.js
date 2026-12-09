@@ -46,6 +46,7 @@ const brandAr = (b) => BRAND_AR[String(b).trim().toLowerCase()] || String(b).tri
 
 const app = express();
 app.disable("x-powered-by");
+try { app.use(require("compression")()); } catch { /* اختياري: npm i compression (Vercel بيضغط لوحده) */ }
 app.set("trust proxy", 1);
 
 app.use((req, res, next) => {
@@ -73,6 +74,12 @@ const safeEq = (a, b) => {
 };
 // كل مسارات /api محتاجة القاعدة جاهزة (بما فيها الدخول لأنه بيقرأ كلمة السر المحفوظة)
 app.use("/api", (req, res, next) => getDb().then(() => next(), next));
+// مسارات المدير (الكتابة) بتستنى الفهارس، أما الزوار فلأ
+app.use("/api/admin", (req, res, next) => {
+  if (req.method !== "GET") res.on("finish", () => { apiPhones.at = 0; apiPhones.body = null; siteCache.at = 0; phoneCache.at = 0; seoCache.at = 0; });
+  next();
+});
+app.use("/api/admin", (req, res, next) => idxReady.then(() => next(), () => next()));
 
 // التوكن: exp.v.mac — الـ v هو "إصدار كلمة السر"، فتغيير الكلمة (أو الخروج من كل الأجهزة) بيبطّل كل الجلسات القديمة
 function makeToken(v) {
@@ -205,6 +212,7 @@ app.post("/api/admin/logout-all", requireAdmin, async (req, res, next) => {
 /* ---------- قاعدة البيانات ---------- */
 let phones, meta, dbh, priceHistory, reports;
 let dbReady = null;
+let idxReady = Promise.resolve();
 // اتصال كسول ومُخزَّن: على Vercel كل instance بيتصل مرة واحدة ويعيد استخدامه
 function getDb() {
   if (!dbReady) {
@@ -217,7 +225,8 @@ function getDb() {
       meta = db.collection("meta");
       priceHistory = db.collection("priceHistory");
       reports = db.collection("reports");
-      await Promise.all([
+      // الفهارس بتتعمل مرة في الخلفية: مش لازم الزوار يستنوها (كانت بتأخّر أول طلب بعد كل تشغيل بارد)
+      idxReady = Promise.all([
         phones.createIndex({ key: 1 }, { unique: true }),
         phones.createIndex({ price: 1 }),
         // سجل الأسعار: بيتمسح تلقائيًا بعد 400 يوم. البلاغات المعالجة بتتمسح بعد 90 يوم من معالجتها.
@@ -225,7 +234,7 @@ function getDb() {
         priceHistory.createIndex({ at: 1 }, { expireAfterSeconds: 400 * 86400 }),
         reports.createIndex({ status: 1, at: -1 }),
         reports.createIndex({ doneAt: 1 }, { expireAfterSeconds: 90 * 86400 }),
-      ]);
+      ]).catch((e) => console.error("createIndex:", e.message));
     })().catch((e) => { dbReady = null; throw e; });
   }
   return dbReady;
@@ -305,16 +314,20 @@ app.get("/api/maintenance", async (req, res) => {
 });
 
 /* ---------- الواجهة العامة ---------- */
+let apiPhones = { at: 0, body: null };
 app.get("/api/phones", async (req, res, next) => {
   try {
-    const list = await phones
-      .find({}, { projection: { _id: 0, key: 0, uploadId: 0 } })
-      .sort({ price: 1 })
-      .toArray();
-    const m = await meta.findOne({ _id: "lastUpload" });
-    res.setHeader("Cache-Control", "public, max-age=60");
-    // درجة المعالج بتتحسب وقت العرض من جدول lib/chipsets.js، فتعديل الجدول يظهر من غير إعادة رفع
-    res.json({ updatedAt: m?.at || null, phones: list.map((p) => ({ ...p, cpuScore: chipScore(p.cpu) })) });
+    if (!apiPhones.body || Date.now() - apiPhones.at > 30000) {
+      const list = await phones
+        .find({}, { projection: { _id: 0, key: 0, uploadId: 0 } })
+        .sort({ price: 1 })
+        .toArray();
+      const m = await meta.findOne({ _id: "lastUpload" });
+      // درجة المعالج بتتحسب وقت العرض من جدول lib/chipsets.js، فتعديل الجدول يظهر من غير إعادة رفع
+      apiPhones = { at: Date.now(), body: { updatedAt: m?.at || null, phones: list.map((p) => ({ ...p, cpuScore: chipScore(p.cpu) })) } };
+    }
+    res.setHeader("Cache-Control", "public, max-age=30, s-maxage=60, stale-while-revalidate=300");
+    res.json(apiPhones.body);
   } catch (e) { next(e); }
 });
 
@@ -644,10 +657,12 @@ async function ownerInfo() {
   };
 }
 
+let siteCache = { at: 0, body: null };
 app.get("/api/site", async (req, res, next) => {
   try {
-    res.setHeader("Cache-Control", "public, max-age=30");
-    res.json(await ownerInfo());
+    res.setHeader("Cache-Control", "public, max-age=30, s-maxage=30, stale-while-revalidate=120");
+    if (!siteCache.body || Date.now() - siteCache.at > 15000) siteCache = { at: Date.now(), body: await ownerInfo() };
+    res.json(siteCache.body);
   } catch (e) { next(e); }
 });
 
@@ -807,9 +822,13 @@ const SEO_DEFAULTS = {
   keywords: "أفضل موبايل, موبايل حسب الميزانية, أسعار الموبايلات في مصر, مقارنة موبايلات, موبايلات جديدة, موبايل بسعر",
   ogImage: "",
 };
+let seoCache = { at: 0, v: null };
 async function seoSettings() {
+  if (seoCache.v && Date.now() - seoCache.at < 30000) return seoCache.v;
   const d = await meta.findOne({ _id: "seo" });
-  return { ...SEO_DEFAULTS, ...Object.fromEntries(Object.entries(d || {}).filter(([k, v]) => k in SEO_DEFAULTS && typeof v === "string" && v)) };
+  const v = { ...SEO_DEFAULTS, ...Object.fromEntries(Object.entries(d || {}).filter(([k, v]) => k in SEO_DEFAULTS && typeof v === "string" && v)) };
+  seoCache = { at: Date.now(), v };
+  return v;
 }
 
 // الصفحة الرئيسية: بنملا __SITE__ وإعدادات السيو والروابط الداخلية قبل ما تتبعت
@@ -882,7 +901,16 @@ app.get("/api/admin/backup.json", requireAdmin, async (req, res, next) => {
 // no-cache: المتصفح يتأكد من النسخة الجديدة في كل مرة (بيستخدم ETag فمفيش تحميل زيادة لو مفيش تغيير)
 app.use(express.static(path.join(__dirname, "public"), {
   extensions: ["html"],
-  setHeaders: (res, file) => { if (/\.(html|js|css)$/.test(file)) res.setHeader("Cache-Control", "no-cache"); },
+  setHeaders: (res, file) => {
+    const ext = path.extname(file);
+    // ملفات الواجهة بتتحمّل بـ ?v=رقم: لو غيّرت ملف زوّد الرقم في HTML. بدون رقم: المتصفح يتأكد بـ ETag.
+    if (/\.(html)$/.test(ext)) res.setHeader("Cache-Control", "no-cache");
+    else if (/\.(js|css)$/.test(ext)) {
+      const versioned = !!(res.req && res.req.query && res.req.query.v);
+      res.setHeader("Cache-Control", versioned ? "public, max-age=86400, s-maxage=31536000, stale-while-revalidate=86400" : "no-cache");
+    }
+    else res.setHeader("Cache-Control", "public, max-age=604800, s-maxage=2592000, stale-while-revalidate=86400");
+  },
 }));
 
 app.use((err, req, res, next) => {
