@@ -332,7 +332,7 @@ app.get("/api/phones", async (req, res, next) => {
 });
 
 /* ---------- لوحة المدير ---------- */
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024, files: 1 } });
 
 app.post("/api/admin/upload", requireAdmin, upload.single("file"), async (req, res, next) => {
   try {
