@@ -112,7 +112,7 @@
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;700&display=swap"></noscript>
 <link rel="preload" href="/api/phones" as="fetch" crossorigin>
 <link rel="preload" href="/api/site" as="fetch" crossorigin>
-<link rel="stylesheet" href="/style.css?v=7">
+<link rel="stylesheet" href="/style.css?v=8">
 <link rel="stylesheet" href="/features.css?v=1">
 <script src="/theme.js?v=2"></script>
 </head>
@@ -317,7 +317,7 @@
 
   <section class="block" id="faq">
     <div class="container">
-      <div class="sec-head"><h2>أسئلة شائعة</h2></div>
+      <div class="sec-head"><span class="faq-kicker">الأسئلة الشائعة</span><h2>عندك سؤال؟ جاوبنا لك</h2><p>إجابات سريعة وواضحة على أهم ما يسأل عنه الزوار.</p></div>
       <div class="faq">
         <details><summary>الأسعار جاية منين؟</summary><p>من صفحات الأسعار في موبايل مصر، لسعر الموبايل الجديد فقط. بتترفع يدويًا من لوحة المدير، فمش لحظية. تاريخ آخر تحديث ظاهر على كل موبايل، وراجع السعر عند التاجر قبل الشراء.</p></details>
         <details><summary>يعني إيه نسخة صينية؟</summary><p>موبايل متصمم للسوق الصيني، وممكن ما يجيش بخدمات جوجل. عشان كده بنستبعده تلقائيًا، وتقدر تظهره من الفلتر.</p></details>
@@ -329,24 +329,41 @@
   <section class="block owner-sec" id="owner">
     <div class="container">
       <div class="owner-card">
-        <div class="owner-pic">
-          <span class="ph" id="secInit">م</span>
-          <img id="secImg" alt="" hidden>
+        <div class="owner-pic-wrap">
+          <div class="owner-pic">
+            <span class="ph" id="secInit">م</span>
+            <img id="secImg" alt="" hidden>
+          </div>
+          <span class="owner-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>صاحب الموقع</span>
         </div>
         <div class="owner-txt">
-          <span class="eyebrow"><i></i> صاحب الموقع</span>
+          <span class="owner-kicker">تعرّف على صاحب الموقع</span>
           <h2 class="ownerName">مجدي محمود مجدي</h2>
           <p id="ownerBio">صاحب موقع «أفضل موبايل بسعرك». هدفي تساعدك تختار أحسن موبايل في حدود ميزانيتك بأسعار حقيقية من السوق المصري، من غير لف ولا دوران.</p>
-          <a class="btn" href="#search">جرّب البحث دلوقتي</a>
+          <ul class="owner-facts">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>أسعار حقيقية من السوق المصري</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>المصدر وتاريخ التحديث ظاهرين</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>ترتيب واضح حسب المواصفات</li>
+          </ul>
+          <a class="btn" href="#search"><span>جرّب البحث دلوقتي</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="cta">
-    <div class="container cta-in">
-      <h2>جاهز تعرف أفضل موبايل في ميزانيتك؟</h2>
-      <a class="btn" href="#search">ابدأ البحث</a>
+  <section class="cta" aria-labelledby="ctaT">
+    <div class="container">
+      <div class="cta-card">
+        <span class="cta-pill"><i></i> ببساطة وبدون تعقيد</span>
+        <h2 id="ctaT">جاهز تعرف أفضل موبايل في ميزانيتك؟</h2>
+        <p>اكتب المبلغ اللي تقدر تدفعه، وفي ثواني هتشوف الموبايلات الجديدة مرتّبة من الأفضل للأقل.</p>
+        <a class="btn cta-btn" href="#search"><span>ابدأ البحث</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>
+        <ul class="cta-tags">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>أسعار من السوق المصري</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>رابط المصدر لكل موبايل</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>بدون نسخ مضلّلة</li>
+        </ul>
+      </div>
     </div>
   </section>
   <section class="block seo-links" id="browse"><!--SEO_LINKS--></section>
@@ -396,7 +413,7 @@
 <div class="pub-toast" id="pubToast" role="status" aria-live="polite" hidden></div>
 
 <script src="/lightbox.js?v=1"></script>
-<script src="/app.js?v=7"></script>
+<script src="/app.js?v=8"></script>
 <script src="/features.js?v=1"></script>
 <script src="/nav.js?v=1" defer></script>
 </body>

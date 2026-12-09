@@ -324,7 +324,7 @@ function tickLock() {
 // ظهور العناصر تدريجيًا عند التمرير
 function initReveal() {
   if (!("IntersectionObserver" in window) || reduceMotion) return;
-  const els = document.querySelectorAll(".sec-head,.panel,.stats-in > div,.feat,.steps li,.weight,.faq details,.owner-card,.cta-in,.fbrand,.fcol");
+  const els = document.querySelectorAll(".sec-head,.panel,.stats-in > div,.feat,.steps li,.weight,.faq details,.owner-card,.cta-card,.fbrand,.fcol");
   const io = new IntersectionObserver((entries) => entries.forEach((en) => {
     if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
   }), { threshold: 0.12, rootMargin: "0px 0px -6% 0px" });
@@ -339,7 +339,7 @@ function initReveal() {
 // إيقاف الحركات المستمرة لما قسمها يبقى برّه الشاشة (نفس الشكل، استهلاك أقل)
 function pauseOffscreen() {
   if (!("IntersectionObserver" in window)) return;
-  [[".hero", "hero-off"], [".strip", "strip-off"], [".cta", "cta-off"]].forEach(([sel, cls]) => {
+  [[".hero", "hero-off"], [".strip", "strip-off"]].forEach(([sel, cls]) => {
     const n = document.querySelector(sel);
     if (n) new IntersectionObserver(([e]) => document.documentElement.classList.toggle(cls, !e.isIntersecting), { rootMargin: "60px" }).observe(n);
   });
