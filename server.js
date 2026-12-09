@@ -337,6 +337,11 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 
 app.post("/api/admin/upload", requireAdmin, upload.single("file"), async (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ error: "اختار ملف الأول" });
+    // ملف مضغوط gzip (الواجهة بتضغطه قبل الرفع): نفك الضغط بحد أقصى 50 ميجا
+    if (req.file.buffer[0] === 0x1f && req.file.buffer[1] === 0x8b) {
+      try { req.file.buffer = require("zlib").gunzipSync(req.file.buffer, { maxOutputLength: 50 * 1024 * 1024 }); }
+      catch { return res.status(400).json({ error: "الملف أكبر من 50 ميجا بعد فك الضغط أو تالف" }); }
+    }
     const mode = req.body.mode === "replace" ? "replace" : "merge";
     const dry = req.body.dry === "1";
     const today = new Date().toISOString().slice(0, 10);

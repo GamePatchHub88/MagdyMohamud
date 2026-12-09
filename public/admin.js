@@ -439,11 +439,16 @@ function showSummary(r) {
   });
   $("rejBox").hidden = !(r.rejected && r.rejected.length);
 }
-function send(dry) {
+async function send(dry) {
   const fd = new FormData();
   fd.append("mode", mode());
   fd.append("dry", dry ? "1" : "0");
-  fd.append("file", $("file").files[0]);
+  const f = $("file").files[0];
+  // نضغط الملف gzip في المتصفح قبل الرفع (حد Vercel للطلب 4.5 ميجا)؛ السيرفر بيفك الضغط تلقائيًا
+  if (f.size > 1024 * 1024 && window.CompressionStream) {
+    const gz = await new Response(f.stream().pipeThrough(new CompressionStream("gzip"))).blob();
+    fd.append("file", gz, f.name);
+  } else fd.append("file", f);
   return api("/api/admin/upload", { method: "POST", body: fd });
 }
 $("check").addEventListener("click", async () => {
