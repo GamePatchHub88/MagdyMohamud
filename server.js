@@ -344,12 +344,17 @@ app.post("/api/admin/upload", requireAdmin, upload.single("file"), async (req, r
     }
     const mode = req.body.mode === "replace" ? "replace" : "merge";
     const dry = req.body.dry === "1";
+    // رفع على قطع: الواجهة بتبعت الملف على أجزاء صغيرة وكل جزء بيتحفظ فورًا (part=1)، والاستبدال/السجل بيتنفذوا في /upload-finish
+    const part = req.body.part === "1";
+    if (part && !/^[a-f0-9]{24}$/.test(req.body.uploadId || "")) return res.status(400).json({ error: "معرّف الرفع غير صالح" });
+    const lineOffset = part ? Math.max(0, parseInt(req.body.lineOffset, 10) || 0) : 0;
     const today = new Date().toISOString().slice(0, 10);
     let parsed;
     try { parsed = parseFile(req.file.buffer, req.file.originalname, today); }
     catch (e) { return res.status(400).json({ error: e.message }); }
     const { rows, rejected } = parsed;
-    if (!rows.length) return res.status(400).json({ error: "مفيش ولا صف صالح في الملف", rejected: rejected.slice(0, 50) });
+    if (lineOffset) rejected.forEach((x) => { x.line += lineOffset; });
+    if (!rows.length) return res.status(400).json({ error: "مفيش ولا صف صالح في الملف", rejected: rejected.slice(0, 50), rejectedCount: rejected.length });
 
     // لو نفس الموبايل مكرر في الملف، نعتمد آخر سطر
     const byKey = new Map();
@@ -360,7 +365,7 @@ app.post("/api/admin/upload", requireAdmin, upload.single("file"), async (req, r
     const existing = new Set(prevPrice.keys());
     const added = unique.filter(([k]) => !existing.has(k)).length;
     const updated = unique.length - added;
-    const toRemove = mode === "replace" ? [...existing].filter((k) => !byKey.has(k)).length : 0;
+    const toRemove = mode === "replace" && !part ? [...existing].filter((k) => !byKey.has(k)).length : 0;
     // تغيّر الأسعار: الموبايلات الموجودة وسعرها اتغيّر (نزل أو زاد)
     const moved = unique.filter(([k, r]) => existing.has(k) && prevPrice.get(k) !== r.price);
     const priceDrops = moved.filter(([k, r]) => r.price < prevPrice.get(k)).length;
@@ -370,7 +375,7 @@ app.post("/api/admin/upload", requireAdmin, upload.single("file"), async (req, r
     };
     if (dry) return res.json({ dry: true, ...summary });
 
-    const uploadId = new ObjectId().toString();
+    const uploadId = part ? req.body.uploadId : new ObjectId().toString();
     const now = new Date();
     await phones.bulkWrite(
       unique.map(([key, r]) => {
@@ -386,13 +391,32 @@ app.post("/api/admin/upload", requireAdmin, upload.single("file"), async (req, r
       .filter(([k, r]) => !existing.has(k) || prevPrice.get(k) !== r.price)
       .map(([key, r]) => ({ key, price: r.price, prev: existing.has(key) ? prevPrice.get(key) : null, at: now, src: "upload" }));
     if (hist.length) await priceHistory.insertMany(hist, { ordered: false }).catch((e) => console.error("priceHistory:", e.message));
-    if (mode === "replace") await phones.deleteMany({ uploadId: { $ne: uploadId } });
+    if (!part) {
+      if (mode === "replace") await phones.deleteMany({ uploadId: { $ne: uploadId } });
+      await meta.updateOne(
+        { _id: "lastUpload" },
+        { $set: { at: now, file: req.file.originalname, mode, ...{ total: unique.length } } },
+        { upsert: true }
+      );
+    }
+    res.json({ dry: false, ...summary });
+  } catch (e) { next(e); }
+});
+
+// آخر خطوة في الرفع على قطع: الاستبدال الكامل (حذف اللي مش في الملف) وتسجيل آخر رفع
+app.post("/api/admin/upload-finish", requireAdmin, async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    if (!/^[a-f0-9]{24}$/.test(b.uploadId || "")) return res.status(400).json({ error: "معرّف الرفع غير صالح" });
+    const mode = b.mode === "replace" ? "replace" : "merge";
+    let removed = 0;
+    if (mode === "replace") removed = (await phones.deleteMany({ uploadId: { $ne: b.uploadId } })).deletedCount || 0;
     await meta.updateOne(
       { _id: "lastUpload" },
-      { $set: { at: now, file: req.file.originalname, mode, ...{ total: unique.length } } },
+      { $set: { at: new Date(), file: String(b.file || "").slice(0, 200), mode, total: Math.max(0, Number(b.total) || 0) } },
       { upsert: true }
     );
-    res.json({ dry: false, ...summary });
+    res.json({ ok: true, removed });
   } catch (e) { next(e); }
 });
 

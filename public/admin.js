@@ -439,18 +439,108 @@ function showSummary(r) {
   });
   $("rejBox").hidden = !(r.rejected && r.rejected.length);
 }
-async function send(dry) {
-  const fd = new FormData();
-  fd.append("mode", mode());
-  fd.append("dry", dry ? "1" : "0");
-  const f = $("file").files[0];
-  // نضغط الملف gzip في المتصفح قبل الرفع (حد Vercel للطلب 4.5 ميجا)؛ السيرفر بيفك الضغط تلقائيًا
-  if (f.size > 1024 * 1024 && window.CompressionStream) {
-    const gz = await new Response(f.stream().pipeThrough(new CompressionStream("gzip"))).blob();
-    fd.append("file", gz, f.name);
-  } else fd.append("file", f);
-  return api("/api/admin/upload", { method: "POST", body: fd });
+/* رفع على قطع: كل قطعة بتتحفظ فورًا وبتظهر في القائمة قبل ما الملف يخلص */
+const CHUNK_BYTES = 1.5 * 1024 * 1024, CHUNK_ROWS = 1000;
+let upCancel = false;
+const newUploadId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+
+function csvChunks(text) {
+  text = text.replace(/^\uFEFF/, "");
+  const recs = []; let start = 0, inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 34) inQ = !inQ;
+    else if (c === 10 && !inQ) { recs.push(text.slice(start, i)); start = i + 1; }
+  }
+  if (start < text.length) recs.push(text.slice(start));
+  const clean = recs.map((r) => r.replace(/\r$/, "")).filter((r) => r.trim() !== "");
+  if (clean.length < 2) throw new Error("الملف فاضي أو فيه سطر العناوين بس");
+  const header = clean[0], out = [];
+  let cur = [], bytes = 0, before = 0;
+  for (let k = 1; k < clean.length; k++) {
+    cur.push(clean[k]); bytes += clean[k].length + 1;
+    if (bytes >= CHUNK_BYTES || cur.length >= CHUNK_ROWS || k === clean.length - 1) {
+      out.push({ text: header + "\n" + cur.join("\n"), offset: before, count: cur.length, ext: "csv" });
+      before += cur.length; cur = []; bytes = 0;
+    }
+  }
+  return out;
 }
+function jsonChunks(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { throw new Error("ملف JSON غير صالح"); }
+  if (!Array.isArray(data)) data = data.phones || data.items || data.data;
+  if (!Array.isArray(data)) throw new Error("ملف JSON لازم يكون مصفوفة موبايلات");
+  const out = []; let cur = [], bytes = 0, before = 0;
+  data.forEach((o, k) => {
+    const s = JSON.stringify(o); cur.push(s); bytes += s.length + 1;
+    if (bytes >= CHUNK_BYTES || cur.length >= CHUNK_ROWS || k === data.length - 1) {
+      out.push({ text: "[" + cur.join(",") + "]", offset: before, count: cur.length, ext: "json" });
+      before += cur.length; cur = []; bytes = 0;
+    }
+  });
+  return out;
+}
+async function packChunk(c) {
+  const blob = new Blob([c.text], { type: "text/plain" });
+  if (window.CompressionStream) return new Response(blob.stream().pipeThrough(new CompressionStream("gzip"))).blob();
+  return blob;
+}
+async function sendChunk(c, dry, uploadId) {
+  const fd = new FormData();
+  fd.append("mode", mode()); fd.append("dry", dry ? "1" : "0"); fd.append("part", "1");
+  fd.append("uploadId", uploadId); fd.append("lineOffset", String(c.offset));
+  fd.append("file", await packChunk(c), "chunk." + c.ext);
+  let lastErr;
+  for (let t = 0; t < 3; t++) {
+    try { return await api("/api/admin/upload", { method: "POST", body: fd }); }
+    catch (e) {
+      if (e.data?.rejected) return { total: 0, added: 0, updated: 0, rejectedCount: e.data.rejectedCount ?? e.data.rejected.length, rejected: e.data.rejected, priceChanged: 0, priceDrops: 0, priceRises: 0 };
+      if (e.message === "حصل خطأ في السيرفر" || /fetch|network/i.test(e.message)) { lastErr = e; await new Promise((r) => setTimeout(r, 1500 * (t + 1))); continue; }
+      throw e;
+    }
+  }
+  throw lastErr;
+}
+let phonesRefreshing = false;
+async function refreshPhonesLive() { if (phonesRefreshing) return; phonesRefreshing = true; try { await loadPhones(); } finally { phonesRefreshing = false; } }
+
+async function send(dry) {
+  const f = $("file").files[0];
+  const text = await f.text();
+  const chunks = (/\.json$/i.test(f.name) || /^\s*[\[{]/.test(text)) ? jsonChunks(text) : csvChunks(text);
+  const uploadId = newUploadId();
+  const acc = { total: 0, added: 0, updated: 0, removed: 0, rejectedCount: 0, rejected: [], priceChanged: 0, priceDrops: 0, priceRises: 0 };
+  const all = chunks.reduce((s, c) => s + c.count, 0);
+  let done = 0;
+  upCancel = false;
+  $("upProg").hidden = false; $("upBar").style.width = "0%";
+  try {
+    for (let i = 0; i < chunks.length; i++) {
+      if (upCancel) {
+        const e = new Error(dry ? "اتوقف الفحص." : "اتوقف الرفع. اللي اتحفظ قبل الإيقاف (" + fmt(acc.total) + " موبايل) فضل على الموقع.");
+        e.data = { rejected: acc.rejected }; throw e;
+      }
+      $("upProgTxt").textContent = (dry ? "فحص" : "رفع") + " القطعة " + fmt(i + 1) + " من " + fmt(chunks.length) + " · " + fmt(done) + " / " + fmt(all) + " صف";
+      const r = await sendChunk(chunks[i], dry, uploadId);
+      ["total", "added", "updated", "rejectedCount", "priceChanged", "priceDrops", "priceRises"].forEach((k) => { acc[k] += r[k] || 0; });
+      if (acc.rejected.length < 50) acc.rejected.push(...(r.rejected || []).slice(0, 50 - acc.rejected.length));
+      done += chunks[i].count;
+      $("upBar").style.width = Math.round((done / all) * 100) + "%";
+      showSummary(acc);                                  // الأرقام بتتحدّث لحظيًا
+      if (!dry) refreshPhonesLive();                     // الموبايلات الجديدة بتظهر في القائمة فورًا
+    }
+    if (!dry) {
+      const fin = await api("/api/admin/upload-finish", jsonOpts("POST", { uploadId, mode: mode(), file: $("file").files[0].name, total: acc.total }));
+      acc.removed = fin.removed || 0;
+      await refreshPhonesLive();
+    }
+    $("upProgTxt").textContent = "خلص: " + fmt(done) + " صف";
+    return acc;
+  } finally { setTimeout(() => { $("upProg").hidden = true; }, 2500); }
+}
+$("upStop").addEventListener("click", () => { upCancel = true; $("upProgTxt").textContent = "بيتوقف بعد القطعة الحالية…"; });
+
 $("check").addEventListener("click", async () => {
   $("check").disabled = true;
   try {
