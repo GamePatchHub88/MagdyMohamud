@@ -302,7 +302,7 @@ async function loadPhones() {
     const { phones, last } = await api("/api/admin/phones");
     allPhones = phones; lastUpload = last;
     [...sel].forEach((id) => { if (!phones.some((p) => p.id === id)) sel.delete(id); });
-    paintStats(); paintBrands(); renderPhones(); paintBulkBrands(); paintFeaturedOptions();
+    paintStats(); paintBrands(); renderPhones(); paintBulkBrands(); paintFeaturedOptions(); if (typeof paintSmart === "function") paintSmart();
     if (!$("p-reports").hidden) loadReports(); // عشان زر «تعديل الموبايل» في البلاغات يظهر
   } catch { /* لو الجلسة انتهت، api() بيعرض شاشة الدخول */ }
 }
@@ -1378,7 +1378,7 @@ function paintHero(ov) {
   const acts = $("ovActions");
   acts.replaceChildren();
   const q = Object.fromEntries(ov.quality.map((g) => [g.id, g.count]));
-  [["رفع أسعار جديدة", "upload", "upload"], ["إضافة موبايل", "plus", "phones", () => $("addPhone").click()],
+  [["بحث سريع (Ctrl+K)", "eye", "overview", () => openPalette()], ["رفع أسعار جديدة", "upload", "upload"], ["إضافة موبايل", "plus", "phones", () => $("addPhone").click()],
    [q.stale ? q.stale + " سعر قديم يحتاج تحديث" : "كل الأسعار محدّثة", "clock", "phones"],
    [ov.totals.openReports ? ov.totals.openReports + " بلاغ مفتوح" : "فحص سرعة الموقع", "flag", ov.totals.openReports ? "reports" : "storage", ov.totals.openReports ? null : () => setTimeout(loadStorage, 50)]]
     .forEach(([label, ic, tab, fn]) => {
@@ -1393,7 +1393,7 @@ async function loadOverview() {
     const [ov, an] = await Promise.all([api("/api/admin/overview"), api("/api/admin/analytics?days=" + anDays)]);
     ovData = ov;
     paintHero(ov); paintQuality(ov.quality); paintWeek(ov); paintAudit(ov.audit);
-    paintAnalytics(an);
+    paintAnalytics(an); paintSmart();
   } catch { $("anSub").textContent = "تعذّر تحميل الإحصائيات، جرّب تاني."; }
 }
 $("anRange").addEventListener("click", async (e) => {
@@ -1403,6 +1403,78 @@ $("anRange").addEventListener("click", async (e) => {
   $("anRange").querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c === b)));
   try { paintAnalytics(await api("/api/admin/analytics?days=" + anDays)); } catch { toast("تعذّر تحميل الإحصائيات", "bad"); }
 });
+
+/* ---- فرص ذكية: فجوات الميزانيات + أسعار شاذة + ملخص أسبوعي للنسخ ---- */
+const TAB_LABEL = { overview: "نظرة عامة", phones: "الموبايلات", upload: "رفع الأسعار", storage: "المساحة والسرعة", site: "الموقع", reports: "البلاغات", messages: "الرسائل", settings: "الإعدادات" };
+const median = (a) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+function smartFindings() {
+  const gaps = [], odd = [];
+  (anData?.budgets || []).slice(0, 8).forEach((r) => {
+    const c = allPhones.filter((p) => p.price <= r.budget && p.price >= r.budget * 0.6).length;
+    if (c < 3) gaps.push({ budget: r.budget, n: r.n, c });
+  });
+  const groups = new Map();
+  allPhones.forEach((p) => { const k = p.ram + "/" + p.storage; (groups.get(k) || groups.set(k, []).get(k)).push(p); });
+  groups.forEach((g, k) => {
+    if (g.length < 4) return;
+    const m = median(g.map((p) => p.price));
+    g.forEach((p) => { const r = p.price / m; if (r > 1.4 || r < 0.65) odd.push({ p, m, r, k }); });
+  });
+  odd.sort((a, b) => Math.abs(Math.log(b.r)) - Math.abs(Math.log(a.r)));
+  return { gaps, odd: odd.slice(0, 6) };
+}
+function paintSmart() {
+  const box = $("smBox");
+  if (!box || !ovData || !allPhones.length) return;
+  box.replaceChildren();
+  const { gaps, odd } = smartFindings();
+  const blk = (title, hint, nodes) => { const b = el("div", undefined, "q-block sm-block"); b.append(el("b", title), el("p", hint, "summary")); b.appendChild(nodes); box.appendChild(b); };
+  if (gaps.length) {
+    const c = el("div", undefined, "chips q-chips");
+    gaps.forEach((g) => c.appendChild(el("span", "حتى " + fmt(g.budget) + " جنيه · " + fmt(g.n) + " بحث · عندك " + fmt(g.c) + " موبايل بس", "chip")));
+    blk("ميزانيات مطلوبة وعندك فيها موبايلات قليلة", "الزوار بيدوّروا عليها، وضيف فيها موبايلات (من 60% لـ 100% من الميزانية).", c);
+  }
+  if (odd.length) {
+    const c = el("div", undefined, "chips q-chips");
+    odd.forEach(({ p, m, r }) => { const b = el("button", p.brand + " " + p.name + " · " + fmt(p.price) + " (" + (r > 1 ? "أغلى " : "أرخص ") + Math.round(Math.abs(r - 1) * 100) + "% من المعتاد " + fmt(Math.round(m)) + ")", "chip"); b.type = "button"; b.addEventListener("click", () => openPhone(p)); c.appendChild(b); });
+    blk("أسعار بعيدة عن نظيراتها", "قورنت بموبايلات بنفس الرام والتخزين. راجع إن كان الفرق خطأ كتابة.", c);
+  }
+  if (!gaps.length && !odd.length) box.appendChild(okBox("مفيش فجوات ولا أسعار شاذة ظاهرة حاليًا."));
+}
+function weekSummary() {
+  const w = ovData?.week, v = anData?.visitors, t = ovData?.totals;
+  if (!w || !t) return "";
+  const top = anData?.budgets?.[0];
+  return ["ملخص الأسبوع:", "• الموبايلات: " + fmt(t.phones) + " من " + fmt(t.brands) + " شركة", "• نزل سعر " + fmt(w.drops) + " وزاد سعر " + fmt(w.rises) + " واتضاف " + fmt(w.added),
+    v ? "• الزوار المختلفون: " + fmt(v.uv) + " (" + fmt(v.nv) + " جديد · " + fmt(v.ret) + " راجع)" : "", top ? "• أكتر ميزانية مطلوبة: حتى " + fmt(top.budget) + " جنيه" : "",
+    ovData.issues ? "• بيانات محتاجة مراجعة: " + fmt(ovData.issues) : "• كل البيانات سليمة"].filter(Boolean).join("\n");
+}
+$("smCopy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(weekSummary()); toast("اتنسخ الملخص"); } catch { toast("المتصفح منع النسخ", "bad"); }
+});
+
+/* ---- لوحة الأوامر (Ctrl+K): تنقّل وبحث سريع في الموبايلات ---- */
+const cp = document.createElement("dialog");
+cp.className = "cp small-dlg";
+cp.innerHTML = '<input class="cp-in" type="search" autocomplete="off" placeholder="ابحث عن موبايل أو اكتب اسم قسم..." aria-label="لوحة الأوامر"><div class="cp-list" role="listbox"></div><p class="cp-hint">↑↓ للتنقل · Enter للفتح · Esc للإغلاق</p>';
+document.body.appendChild(cp);
+let cpItems = [], cpI = 0;
+function cpRender() {
+  const q = cp.querySelector(".cp-in").value.trim().toLowerCase(), list = cp.querySelector(".cp-list");
+  const tabs = TABS.filter((t) => !q || (TAB_LABEL[t] || t).includes(q) || t.includes(q)).map((t) => ({ l: TAB_LABEL[t], s: "انتقال لقسم", go: () => showTab(t) }));
+  const ph = q ? allPhones.filter((p) => (p.brand + " " + p.name + " " + (p.cpu || "")).toLowerCase().includes(q)).slice(0, 8).map((p) => ({ l: p.brand + " " + p.name, s: fmt(p.price) + " جنيه · تعديل", go: () => { showTab("phones"); openPhone(p); } })) : [];
+  cpItems = [...ph, ...tabs]; cpI = Math.min(cpI, Math.max(0, cpItems.length - 1));
+  list.replaceChildren(...cpItems.map((it, i) => { const r = el("button", undefined, "cp-row" + (i === cpI ? " on" : "")); r.type = "button"; r.append(el("b", it.l), el("small", it.s)); r.addEventListener("click", () => { cp.close(); it.go(); }); return r; }));
+  if (!cpItems.length) list.appendChild(el("p", "مفيش نتائج.", "summary"));
+}
+cp.querySelector(".cp-in").addEventListener("input", () => { cpI = 0; cpRender(); });
+cp.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); cpI = (cpI + (e.key === "ArrowDown" ? 1 : -1) + cpItems.length) % Math.max(1, cpItems.length); cpRender(); cp.querySelector(".on")?.scrollIntoView({ block: "nearest" }); }
+  else if (e.key === "Enter" && cpItems[cpI]) { e.preventDefault(); cp.close(); cpItems[cpI].go(); }
+});
+cp.addEventListener("click", (e) => { if (e.target === cp) cp.close(); });
+function openPalette() { if ($("app").hidden || cp.open) return; cp.querySelector(".cp-in").value = ""; cpI = 0; cpRender(); cp.showModal(); cp.querySelector(".cp-in").focus(); }
+document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); } });
 
 /* ================= تعديل الأسعار بنسبة ================= */
 let bkPrev = null;

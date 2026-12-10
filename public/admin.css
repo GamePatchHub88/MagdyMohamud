@@ -445,3 +445,13 @@ legend{font:700 .88rem var(--font-display);padding:0 8px;color:var(--accent-t)}
 .dg-item .dg-fix{color:var(--fg);margin-top:4px}
 .dg-n{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:.85rem;background:var(--warn-soft);color:var(--warn)}
 .dg-item.bad .dg-n{background:var(--bad-soft);color:var(--bad)}
+
+/* ===== فرص ذكية ولوحة الأوامر ===== */
+.sm-block{border-inline-start-color:var(--blue)}.sm-block+.sm-block{margin-top:10px}
+.cp{padding:0;border:1px solid var(--line-strong);background:var(--surface);color:var(--fg);border-radius:18px;width:min(560px,calc(100% - 24px));margin:12vh auto auto;overflow:hidden;box-shadow:var(--shadow)}
+.cp::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(3px)}
+.cp-in{width:100%;border:0;border-bottom:1px solid var(--line);background:transparent;color:inherit;font:600 1rem var(--font-body);padding:18px 20px;outline:0}
+.cp-list{max-height:52vh;overflow:auto;padding:8px;display:flex;flex-direction:column;gap:2px}
+.cp-row{display:flex;justify-content:space-between;gap:12px;align-items:center;border:0;background:transparent;color:inherit;font:inherit;text-align:start;padding:11px 14px;border-radius:10px;cursor:pointer}
+.cp-row small{color:var(--muted)}.cp-row.on,.cp-row:hover{background:var(--accent-soft);color:var(--accent-t)}
+.cp-hint{margin:0;padding:10px 16px;border-top:1px solid var(--line);color:var(--muted);font-size:.78rem}
