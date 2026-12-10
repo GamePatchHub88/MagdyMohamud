@@ -6,6 +6,9 @@
   const svg = (d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>";
   const ICON_CMP = svg('<rect x="3" y="4" width="7" height="16" rx="2"/><rect x="14" y="4" width="7" height="16" rx="2"/><path d="M12 8v8"/>');
   const ICON_BELL = svg('<path d="M18 8a6 6 0 10-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 20a2 2 0 01-3.4 0"/>');
+  const ICON_STAR = svg('<path d="M12 2.5l2.9 6.2 6.6.7-4.9 4.5 1.4 6.6L12 17l-6 3.5 1.4-6.6L2.5 9.4l6.6-.7z"/>');
+  const ICON_DOWN = svg('<path d="M3 7l6 6 4-4 8 8"/><path d="M21 11v6h-6"/>');
+  const icon = (h) => { const s = document.createElement("span"); s.className = "ico"; s.innerHTML = h; return s; };
   const ICON_FLAG = svg('<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>');
   const REASONS = [
     ["price", "السعر غلط"],
@@ -240,7 +243,7 @@
       if (!d.on) { const b = document.querySelector(".mt-admin-bar"); if (b) b.remove(); return; }
       if (d.bypass) {
         if (!document.querySelector(".mt-admin-bar")) {
-          document.body.prepend(el("div", "site-banner mt-admin-bar", "⚠️ الموقع متوقف للزوار حاليًا (وضع الصيانة). أنت شايفه لأنك مسجّل دخول كمدير."));
+          document.body.prepend(el("div", "site-banner mt-admin-bar", "الموقع متوقف للزوار حاليًا (وضع الصيانة). أنت شايفه لأنك مسجّل دخول كمدير."));
         }
         return;
       }
@@ -361,7 +364,7 @@
     hit.forEach((x) => {
       const row = el("div", "al-row");
       const t = el("span", "al-txt");
-      t.append(el("b", "", "🔔 " + x.name), el("span", "", " وصل " + fmt(x.price) + " جنيه (حدّدت " + fmt(alertTarget(x)) + ")"));
+      t.append(icon(ICON_BELL), el("b", "", x.name), el("span", "", " وصل " + fmt(x.price) + " جنيه (حدّدت " + fmt(alertTarget(x)) + ")"));
       const ok = el("button", "btn ghost small", "تمام"); ok.type = "button";
       ok.addEventListener("click", () => { delete alerts[pkey(x)]; saveAlerts(); paintAlerts(R); document.querySelectorAll(".act-btn.bell").forEach((b) => { if (b.dataset.k === pkey(x)) paintBell(b, x); }); });
       row.append(t, ok);
@@ -381,7 +384,7 @@
     featuredKey = sig;
     box.replaceChildren();
     const head = el("div", "ft-head");
-    head.append(el("span", "ft-tag", "⭐ اختيار صاحب الموقع"));
+    { const tg = el("span", "ft-tag", " اختيار صاحب الموقع"); tg.prepend(icon(ICON_STAR)); head.append(tg); }
     if (featured.note) head.appendChild(el("p", "ft-note", featured.note));
     const ol = el("ol", "list ft-list");
     ol.appendChild(card(x, 0, false, false, false));
@@ -447,7 +450,7 @@
     onData(list) {
       const n = list.filter(isDrop).length;
       const chip = $("dropChip");
-      if (chip) { chip.hidden = n === 0; chip.textContent = "📉 نزل سعرها" + (n ? " (" + fmt(n) + ")" : ""); }
+      if (chip) { chip.hidden = n === 0; chip.replaceChildren(icon(ICON_DOWN), document.createTextNode(" نزل سعرها" + (n ? " (" + fmt(n) + ")" : ""))); }
       const alive = new Set(list.map(pkey));
       for (let i = cmp.length - 1; i >= 0; i--) if (!alive.has(cmp[i])) cmp.splice(i, 1);
       syncCmp();

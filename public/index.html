@@ -112,8 +112,8 @@
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;700&display=swap"></noscript>
 <link rel="preload" href="/api/phones" as="fetch" crossorigin>
 <link rel="preload" href="/api/site" as="fetch" crossorigin>
-<link rel="stylesheet" href="/style.css?v=9">
-<link rel="stylesheet" href="/features.css?v=2">
+<link rel="stylesheet" href="/style.css?v=10">
+<link rel="stylesheet" href="/features.css?v=3">
 <script src="/theme.js?v=2"></script>
 </head>
 <body>
@@ -238,25 +238,26 @@
           <label for="budget">ميزانيتك القصوى</label>
           <div class="money"><input id="budget" type="number" inputmode="numeric" min="5000" max="150000" step="500" value="20000"><span>جنيه</span></div>
           <input id="slider" type="range" min="5000" max="150000" step="500" value="20000" aria-label="اختر الميزانية بالسحب">
+          <div class="range-scale" aria-hidden="true"><span>5,000 جنيه</span><span>150,000 جنيه</span></div>
         </div>
         <div class="field">
           <span class="lbl">هتستخدمه في إيه؟</span>
           <div class="chips" id="usage" role="group" aria-label="الاستخدام">
-            <button class="chip" data-u="best" type="button" aria-pressed="true">⚖️ متوازن</button>
-            <button class="chip" data-u="gaming" type="button" aria-pressed="false">🎮 ألعاب</button>
-            <button class="chip" data-u="camera" type="button" aria-pressed="false">📷 تصوير</button>
-            <button class="chip" data-u="value" type="button" aria-pressed="false">💰 أحسن قيمة</button>
+            <button class="chip" data-u="best" type="button" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M7 21h10M5 7h14"/><path d="M5 7l-3 7a3 3 0 006 0zM19 7l-3 7a3 3 0 006 0z"/></svg> متوازن</button>
+            <button class="chip" data-u="gaming" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="5.5"/><path d="M7 10.5v5M4.5 13h5M16 12h.01M18.5 14.5h.01"/></svg> ألعاب</button>
+            <button class="chip" data-u="camera" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg> تصوير</button>
+            <button class="chip" data-u="value" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.4"/></svg> أحسن قيمة</button>
           </div>
           <span class="lbl">فلاتر</span>
           <div class="chips" id="flt">
             <button class="chip" data-k="g5" type="button" aria-pressed="false">5G فقط</button>
             <button class="chip" data-k="nocn" type="button" aria-pressed="true">استبعاد النسخ الصينية</button>
             <button class="chip" id="favChip" data-k="fav" type="button" aria-pressed="false">♥ المفضلة</button>
-            <button class="chip drop-chip" id="dropChip" data-k="drop" type="button" aria-pressed="false" hidden>📉 نزل سعرها</button>
+            <button class="chip drop-chip" id="dropChip" data-k="drop" type="button" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l6 6 4-4 8 8"/><path d="M21 11v6h-6"/></svg> نزل سعرها</button>
           </div>
           <div class="chips flt-tools">
             <button class="chip reset" id="resetFlt" type="button">مسح الفلاتر</button>
-            <button class="chip" id="shareSearch" type="button" title="انسخ رابط بنفس الميزانية والفلاتر وابعته لأي حد">🔗 شارك بحثك</button>
+            <button class="chip" id="shareSearch" type="button" title="انسخ رابط بنفس الميزانية والفلاتر وابعته لأي حد"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1"/><path d="M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1"/></svg> شارك بحثك</button>
           </div>
           <div class="row">
             <div class="field"><label for="brand">الشركة</label><select id="brand"><option value="">كل الشركات</option></select></div>
@@ -428,8 +429,8 @@
 <div class="pub-toast" id="pubToast" role="status" aria-live="polite" hidden></div>
 
 <script src="/lightbox.js?v=1"></script>
-<script src="/app.js?v=9"></script>
-<script src="/features.js?v=2"></script>
+<script src="/app.js?v=10"></script>
+<script src="/features.js?v=3"></script>
 <script src="/nav.js?v=1" defer></script>
 </body>
 </html>

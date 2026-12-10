@@ -1044,6 +1044,26 @@ const USAGE_LABEL = {
   "price-asc": "الأرخص أولًا", "price-desc": "الأغلى أولًا", ram: "الأعلى رامًا", storage: "الأكبر تخزينًا", date: "الأحدث سعرًا",
 };
 let anDays = 14, ovData = null, anData = null;
+// أيقونات خطية مرسومة (SVG) بدل الإيموجي
+const ICONS = {
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>',
+  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  flag: '<path d="M5 22V4M5 4h11l-2 4 2 4H5"/>',
+  alert: '<path d="M12 3l9.5 16.5h-19z"/><path d="M12 10v4M12 17h.01"/>',
+  star: '<path d="M12 2.5l2.9 6.2 6.6.7-4.9 4.5 1.4 6.6L12 17l-6 3.5 1.4-6.6L2.5 9.4l6.6-.7z"/>',
+  down: '<path d="M3 7l6 6 4-4 8 8"/><path d="M21 11v6h-6"/>',
+  up: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+};
+function ico(name) {
+  const s = document.createElement("span");
+  s.className = "ico";
+  s.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + "</svg>";
+  return s;
+}
+function okBox(text) { const d = el("div", " " + text, "a-empty ok"); d.prepend(ico("check")); return d; }
 
 function paintKpis() {
   const box = $("ovStats");
@@ -1054,10 +1074,13 @@ function paintKpis() {
   if (anData) rows.push(["زيارات آخر " + fmt(anData.days) + " يوم", fmt(anData.totals.visits), fmt(anData.totals.searches) + " عملية بحث بميزانية", "", null]);
   if (t) rows.push(["بلاغات مفتوحة", fmt(t.openReports), t.openReports ? "اضغط للمراجعة" : "مفيش بلاغات", t.openReports ? "warn" : "", () => showTab("reports")]);
   if (ovData) rows.push(["بيانات محتاجة مراجعة", fmt(ovData.issues), ovData.issues ? "اضغط لعرض التفاصيل" : "كله سليم", ovData.issues ? "warn" : "", () => $("ovQuality").scrollIntoView({ behavior: "smooth", block: "start" })]);
-  rows.forEach(([k, v, sub, cls, fn]) => {
-    const d = el(fn ? "button" : "div", undefined, "a-stat " + cls);
+  const KI = ["phone", "eye", "flag", "alert"];
+  rows.forEach(([k, v, sub, cls, fn], i) => {
+    const d = el(fn ? "button" : "div", undefined, "a-stat kpi " + cls);
     if (fn) { d.type = "button"; d.addEventListener("click", fn); }
-    d.append(el("span", k), el("b", v), el("small", sub));
+    const badge = ico(KI[Math.min(i, 3)]);
+    badge.classList.add("kpi-ico");
+    d.append(badge, el("span", k), el("b", v), el("small", sub));
     box.appendChild(d);
   });
 }
@@ -1127,7 +1150,7 @@ function paintQuality(groups) {
   box.replaceChildren();
   const bad = groups.filter((g) => g.count > 0);
   $("qSub").textContent = bad.length ? "اضغط على أي موبايل لتعديله مباشرة" : "";
-  if (!bad.length) { box.appendChild(el("div", "✓ كل بيانات الموبايلات سليمة: سعر محدّث ومعالج وكاميرا وصورة ورابط مصدر.", "a-empty ok")); return; }
+  if (!bad.length) { box.appendChild(okBox("كل بيانات الموبايلات سليمة: سعر محدّث ومعالج وكاميرا وصورة ورابط مصدر.")); return; }
   bad.forEach((g) => {
     const blk = el("div", undefined, "q-block");
     const h = el("div", undefined, "q-head");
@@ -1154,7 +1177,8 @@ function paintWeek(ov) {
   box.replaceChildren();
   const w = ov.week;
   const pills = el("div", undefined, "an-pills");
-  pills.append(el("span", "↓ نزل سعر " + fmt(w.drops), "pill ok"), el("span", "↑ زاد سعر " + fmt(w.rises), "pill bad"), el("span", "+ اتضاف " + fmt(w.added), "pill"));
+  const mk = (ic, t, c) => { const p = el("span", " " + t, "pill pill-ic " + c); p.prepend(ico(ic)); return p; };
+  pills.append(mk("down", "نزل سعر " + fmt(w.drops), "ok"), mk("up", "زاد سعر " + fmt(w.rises), "bad"), mk("plus", "اتضاف " + fmt(w.added), ""));
   box.appendChild(pills);
   if (w.recent.length) {
     const ul = el("ul", undefined, "an-audit");
@@ -1165,7 +1189,7 @@ function paintWeek(ov) {
     });
     box.appendChild(ul);
   } else box.appendChild(el("p", "مفيش تغيّر في الأسعار الأسبوع ده.", "summary"));
-  if (ov.featured) box.appendChild(el("p", "⭐ اختيار صاحب الموقع حاليًا: " + ov.featured.name, "summary"));
+  if (ov.featured) { const p = el("p", " اختيار صاحب الموقع حاليًا: " + ov.featured.name, "summary an-feat"); p.prepend(ico("star")); box.appendChild(p); }
 }
 
 function paintAudit(items) {

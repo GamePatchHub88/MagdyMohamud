@@ -395,7 +395,13 @@ async function loadOwner() {
 
 // animate: كروت النتائج تدخل بحركة (بنوقفها أثناء سحب الميزانية عشان ما يحصلش وميض)
 // keepLimit: «عرض المزيد» والمفضلة بيحافظوا على عدد الكروت الظاهرة
+// لون الجزء المختار من شريط الميزانية (النسبة بتتحسب من القيمة الحالية)
+function paintSlider() {
+  const s = $("slider"), p = ((Number(s.value) - Number(s.min)) / (Number(s.max) - Number(s.min))) * 100;
+  s.style.setProperty("--p", Math.min(100, Math.max(0, p)).toFixed(1) + "%");
+}
 function render(animate, keepLimit) {
+  paintSlider();
   if (!keepLimit) limit = PAGE_RES;
   const budget = Math.max(0, Number($("budget").value) || 0);
   const floor = budget * Number($("min").value);

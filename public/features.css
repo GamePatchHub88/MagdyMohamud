@@ -98,3 +98,12 @@ dialog.cmp-dlg{width:min(860px,calc(100% - 24px))}
 .ft-note{margin:0;color:var(--fg);line-height:1.9;overflow-wrap:break-word}
 .ft-list{margin:0}
 @media(max-width:520px){.featured{padding:12px}.act-btn{padding:5px 11px;gap:5px;font-size:.82rem}}
+
+/* ===== أيقونات مرسومة (بدل الإيموجي الملوّن) ===== */
+.chip svg,.ico svg{width:17px;height:17px;flex:none}
+.ico{display:inline-grid;place-items:center;vertical-align:-3px;margin-inline-end:6px}
+#usage .chip,#shareSearch,#dropChip{display:inline-flex;align-items:center;gap:7px}
+#usage .chip[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent-t);color:var(--accent-t)}
+.al-txt .ico{color:var(--ok)}
+.ft-tag{display:inline-flex;align-items:center;gap:6px}
+.ft-tag .ico{margin:0;color:#fff}
