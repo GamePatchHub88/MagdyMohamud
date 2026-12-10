@@ -382,6 +382,7 @@ legend{font:700 .88rem var(--font-display);padding:0 8px;color:var(--accent-t)}
   .isize{flex-direction:row;align-items:center;justify-content:space-between}
 }
 @media(max-width:720px){
+  .pinfo b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
   .adm .a-wrap{padding:18px 14px calc(96px + env(safe-area-inset-bottom,0px))}
   .a-card{padding:18px 16px}
   .a-tabs{position:fixed;inset-inline:0;bottom:0;z-index:60;margin:0;border-radius:0;border-width:1px 0 0;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));gap:2px;background:var(--glass);backdrop-filter:saturate(1.6) blur(18px);-webkit-backdrop-filter:saturate(1.6) blur(18px);overflow-x:auto;justify-content:flex-start}
