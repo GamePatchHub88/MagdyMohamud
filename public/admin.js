@@ -71,6 +71,7 @@ function showTab(name, keepScroll) {
     document.querySelector('[data-tab="' + t + '"]').setAttribute("aria-selected", String(t === name));
   });
   history.replaceState(null, "", "#" + name);
+  syncMore(name);
   if (name === "overview") loadOverview();
   if (name === "upload") loadBulkLast();
   if (name === "site") loadFeatured();
@@ -81,9 +82,45 @@ function showTab(name, keepScroll) {
   else if (typeof chatsLeave === "function") chatsLeave();
   if (!keepScroll) window.scrollTo({ top: 0, behavior: "smooth" });
 }
+/* قائمة «المزيد» (على الهاتف): بتجمع الأقسام الثانوية في قائمة صغيرة فوق الشريط السفلي */
+const moreMenu = $("moreMenu"), moreBtn = $("moreTab");
+function buildMore() {
+  moreMenu.replaceChildren();
+  document.querySelectorAll("#tabs .a-sec").forEach((t) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.setAttribute("role", "menuitem"); b.dataset.go = t.dataset.tab;
+    b.append(t.querySelector("svg").cloneNode(true));
+    const sp = document.createElement("span"); sp.textContent = t.querySelector("span").textContent; b.append(sp);
+    if (t.dataset.tab === "reports") { const bd = document.createElement("i"); bd.className = "a-badge"; bd.id = "rpBadge2"; bd.hidden = true; b.append(bd); }
+    moreMenu.append(b);
+  });
+}
+function toggleMore(open) {
+  const on = open === undefined ? moreMenu.hidden : open;
+  moreMenu.hidden = !on; moreBtn.setAttribute("aria-expanded", String(on));
+}
+function syncMore(name) {
+  const sec = document.querySelector('#tabs .a-sec[data-tab="' + name + '"]');
+  moreBtn.setAttribute("aria-selected", String(!!sec));
+  moreMenu.querySelectorAll("[data-go]").forEach((b) => b.classList.toggle("on", b.dataset.go === name));
+  const rb = $("rpBadge"), rb2 = $("rpBadge2");
+  const n = rb && !rb.hidden ? rb.textContent : "";
+  if (rb2) { rb2.hidden = !n; rb2.textContent = n; }
+  $("moreDot").hidden = !n;
+}
+buildMore();
+moreBtn.addEventListener("click", (e) => { e.stopPropagation(); toggleMore(); });
+moreMenu.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-go]");
+  if (b) { toggleMore(false); showTab(b.dataset.go); }
+});
+document.addEventListener("click", (e) => { if (!moreMenu.hidden && !e.target.closest("#moreMenu")) toggleMore(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !moreMenu.hidden) { toggleMore(false); moreBtn.focus(); } });
+if ($("rpBadge")) new MutationObserver(() => syncMore(location.hash.slice(1))).observe($("rpBadge"), { attributes: true, childList: true, characterData: true, subtree: true });
+
 $("tabs").addEventListener("click", (e) => {
   const b = e.target.closest("[data-tab]");
-  if (b) showTab(b.dataset.tab);
+  if (b) { toggleMore(false); showTab(b.dataset.tab); }
 });
 window.addEventListener("hashchange", () => { if (!$("app").hidden) showTab(location.hash.slice(1), true); });
 

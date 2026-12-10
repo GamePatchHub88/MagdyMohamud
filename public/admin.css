@@ -45,6 +45,9 @@
 }
 
 /* ===== التبويبات ===== */
+.a-tab.a-more,.a-more-menu{display:none}
+.a-dot{position:absolute;top:6px;inset-inline-start:calc(50% + 6px);width:9px;height:9px;border-radius:50%;background:var(--accent);border:2px solid var(--surface)}
+.a-dot[hidden]{display:none}
 .a-tabs{display:flex;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:var(--a-r);padding:8px;margin-bottom:18px;overflow-x:auto;scrollbar-width:none}
 .a-tabs::-webkit-scrollbar{display:none}
 .a-tab{position:relative;flex:0 0 auto;display:inline-flex;align-items:center;gap:11px;border:0;background:transparent;color:var(--muted);border-radius:var(--a-r-sm);padding:10px 14px;min-height:44px;font:600 .93rem var(--font-body);cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}
@@ -52,7 +55,18 @@
 .a-tab:hover{color:var(--fg);background:var(--surface-2)}
 .a-tab[aria-selected=true]{background:var(--accent-soft);color:var(--accent-t)}
 .a-tab[aria-selected=true]::before{content:"";position:absolute;inset-block:9px;inset-inline-start:0;width:3px;border-radius:3px;background:var(--accent)}
-@media(max-width:720px){.a-tabs{gap:0;padding-inline:4px}}
+@media(max-width:720px){
+  .a-tabs{gap:0;padding-inline:4px}
+  .a-tab.a-sec{display:none}
+  .a-tab.a-more{display:flex}
+  .a-more-menu:not([hidden]){display:flex;flex-direction:column;gap:2px;position:fixed;z-index:61;inset-inline-end:10px;bottom:calc(76px + env(safe-area-inset-bottom,0px));min-width:210px;max-width:calc(100vw - 20px);padding:8px;border-radius:16px;background:var(--surface);border:1px solid var(--line-strong);box-shadow:0 24px 60px -16px rgba(0,0,0,.75);animation:cardIn .18s var(--ease)}
+  .a-more-menu button{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:8px 12px;border:0;border-radius:11px;background:transparent;color:var(--fg);font:600 .95rem var(--font-body);cursor:pointer;text-align:start}
+  .a-more-menu button svg{width:20px;height:20px;flex:none;color:var(--muted)}
+  .a-more-menu button span{flex:1}
+  .a-more-menu button:hover,.a-more-menu button.on{background:var(--accent-soft);color:var(--accent-t)}
+  .a-more-menu button.on svg{color:var(--accent-t)}
+  .a-more-menu .a-badge{position:static}
+}
 @media(max-width:380px){.a-tab{font-size:.56rem}}
 @media(min-width:721px) and (max-width:999px){
   .a-tabs{flex-wrap:wrap;overflow:visible}
