@@ -265,7 +265,16 @@
   }
   function trackVisit() {
     try { if (sessionStorage.getItem("mf-visit")) return; sessionStorage.setItem("mf-visit", "1"); } catch { /* نبعت عادي */ }
-    track("visit");
+    // زائر جديد ولا راجع؟ بنحفظ في جهازه بس تاريخ أول وآخر زيارة (مش معرّف)، والسيرفر بيعدّ بس: جديد / أول مرة النهارده
+    const today = new Date().toISOString().slice(0, 10);
+    const f = { n: 0, d: 0 };
+    try {
+      const first = localStorage.getItem("mf-first"), last = localStorage.getItem("mf-last");
+      if (!first) { localStorage.setItem("mf-first", today); f.n = 1; f.d = 1; }
+      else if (last !== today) f.d = 1;
+      localStorage.setItem("mf-last", today);
+    } catch { f.d = 1; /* التخزين مقفول: نعدّه زائر النهارده من غير ما نحدد جديد ولا راجع */ }
+    track("visit", null, f);
   }
   let searchT = 0, lastSearch = "";
   function trackSearchSoon() {

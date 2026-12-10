@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;700&display=swap">
 <link rel="stylesheet" href="/style.css?v=8">
-<link rel="stylesheet" href="/admin.css?v=8">
+<link rel="stylesheet" href="/admin.css?v=9">
 <script src="/theme.js?v=2"></script>
 </head>
 <body class="adm">
@@ -110,14 +110,17 @@
             <button class="chip" type="button" data-d="30" aria-pressed="false">30 يوم</button>
           </div>
         </div>
+        <div class="vz" id="vzBox"></div>
+        <div class="vz-insights" id="vzInsights"></div>
         <div class="an-chart" id="anChart" dir="ltr"></div>
-        <div class="an-legend"><span><i class="lg v"></i>زيارات</span><span><i class="lg s"></i>عمليات بحث بميزانية</span></div>
+        <div class="an-legend"><span><i class="lg v"></i>زوار مختلفون</span><span><i class="lg s"></i>عمليات بحث بميزانية</span></div>
         <div class="an-cols">
           <div class="an-col"><h3>أكتر ميزانيات بيدوّر عليها الزوار</h3><div id="anBudgets"></div></div>
           <div class="an-col"><h3>أكتر موبايلات اهتم بيها الزوار</h3><ol class="an-list" id="anPhones"></ol></div>
           <div class="an-col"><h3>الترتيب اللي بيختاروه</h3><div id="anUsage"></div></div>
+          <div class="an-col"><h3>أكتر ساعات الزيارة (بتوقيت القاهرة)</h3><div class="hr-chart" id="anHours" dir="ltr"></div><p class="summary" id="anPeak"></p></div>
         </div>
-        <p class="lead an-note">إحصائيات مجمّعة (عدّادات يومية) من غير IP ولا أي بيانات شخصية، وبتتمسح بعد 200 يوم. الزائر اللي مفعّل «Do Not Track» في متصفحه بيتم تجاهله. استفد منها: الميزانيات الأكتر بحثًا هي اللي تضيف لها موبايلات أكتر.</p>
+        <p class="lead an-note">«زائر مختلف» = جهاز زار الموقع في اليوم (مرة واحدة مهما كرّر)، و«جديد» = أول زيارة للجهاز، و«راجع» = جهاز زار قبل كده. الجهاز بيحفظ تاريخ أول وآخر زيارة بس، والسيرفر بيعدّ من غير أي معرّف أو IP أو بيانات شخصية، وبتتمسح بعد 200 يوم. الزائر اللي مفعّل «Do Not Track» في متصفحه بيتم تجاهله. استفد منها: الميزانيات الأكتر بحثًا هي اللي تضيف لها موبايلات أكتر.</p>
       </div>
 
       <div class="a-card">
@@ -541,6 +544,6 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <script src="/lightbox.js?v=1"></script>
-<script src="/admin.js?v=8"></script>
+<script src="/admin.js?v=9"></script>
 </body>
 </html>

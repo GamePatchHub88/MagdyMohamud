@@ -315,3 +315,31 @@ button.a-stat.kpi:hover{transform:translateY(-2px);border-color:var(--line-stron
   .a-tab{flex:1 0 64px}
 }
 #bkBody td{font-variant-numeric:tabular-nums}
+
+/* ===== الزوار: مختلفون / جدد / راجعون + تحليل ذكي + ساعات الذروة ===== */
+.vz{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.vz-card{background:var(--surface-2);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.vz-card b{font:700 1.7rem/1.3 var(--font-display);font-variant-numeric:tabular-nums}
+.vz-card>span{color:var(--muted);font-size:.84rem}
+.vz-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.vz-ico{width:34px;height:34px;border-radius:11px;background:var(--accent-soft);color:var(--accent-t)}
+.vz-card.new .vz-ico{background:color-mix(in srgb,var(--blue) 16%,transparent);color:var(--blue)}
+.vz-card.ret .vz-ico{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.dl{display:inline-flex;align-items:center;gap:3px;font-size:.78rem;font-weight:700;color:var(--muted);direction:ltr}
+.dl .ico svg{width:14px;height:14px}
+.dl.up{color:var(--ok)}
+.dl.dn{color:var(--bad)}
+.vz-split{grid-column:1/-1;display:flex;height:12px;border-radius:99px;overflow:hidden;background:var(--line);margin-top:2px}
+.vz-split i{display:block;height:100%;width:var(--w,0%)}
+.vz-split i.new{background:var(--blue)}
+.vz-split i.ret{background:var(--ok)}
+.vz-split-lg{grid-column:1/-1;display:flex;justify-content:space-between;font-size:.82rem;margin-top:-4px}
+.vz-split-lg .n{color:var(--blue)}
+.vz-split-lg .r{color:var(--ok)}
+.vz-insights{display:flex;flex-direction:column;gap:8px}
+.vz-tip{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);font-size:.9rem;line-height:1.8}
+.vz-tip .ico{color:var(--warn);margin-top:4px}
+.vz-tip .ico svg{width:18px;height:18px}
+.hr-chart svg{width:100%;height:auto;display:block}
+.hr-bar{fill:var(--line-strong)}
+.hr-bar.pk{fill:var(--accent)}

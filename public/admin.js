@@ -1055,6 +1055,10 @@ const ICONS = {
   up: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 010 7M18 14c2.4.6 3.5 2.6 3.5 5"/>',
+  userplus: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M19 8v6M16 11h6"/>',
+  repeat: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 01-3 3H3"/>',
+  bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 };
 function ico(name) {
@@ -1071,7 +1075,7 @@ function paintKpis() {
   const t = ovData?.totals;
   const rows = [];
   if (t) rows.push(["عدد الموبايلات", fmt(t.phones), fmt(t.brands) + " شركة · من " + fmt(t.min) + " إلى " + fmt(t.max) + " جنيه", "", null]);
-  if (anData) rows.push(["زيارات آخر " + fmt(anData.days) + " يوم", fmt(anData.totals.visits), fmt(anData.totals.searches) + " عملية بحث بميزانية", "", null]);
+  if (anData) rows.push(["زوار مختلفون آخر " + fmt(anData.days) + " يوم", fmt(anData.visitors.uv || anData.totals.visits), fmt(anData.visitors.nv) + " جديد · " + fmt(anData.visitors.ret) + " راجع", "", null]);
   if (t) rows.push(["بلاغات مفتوحة", fmt(t.openReports), t.openReports ? "اضغط للمراجعة" : "مفيش بلاغات", t.openReports ? "warn" : "", () => showTab("reports")]);
   if (ovData) rows.push(["بيانات محتاجة مراجعة", fmt(ovData.issues), ovData.issues ? "اضغط لعرض التفاصيل" : "كله سليم", ovData.issues ? "warn" : "", () => $("ovQuality").scrollIntoView({ behavior: "smooth", block: "start" })]);
   const KI = ["phone", "eye", "flag", "alert"];
@@ -1089,14 +1093,14 @@ function paintChart(series) {
   const box = $("anChart");
   box.replaceChildren();
   const W = 640, H = 176, padB = 24, padT = 10, n = series.length, area = H - padB - padT;
-  const max = Math.max(1, ...series.map((s) => Math.max(s.visits, s.searches)));
+  const max = Math.max(1, ...series.map((s) => Math.max(s.uv, s.searches)));
   const svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "رسم بياني للزيارات وعمليات البحث اليومية" });
   [0.5, 1].forEach((f) => { const y = H - padB - area * f; svg.appendChild(svgEl("line", { x1: 0, x2: W, y1: y, y2: y }, "an-grid")); });
   const t = svgEl("text", { x: 2, y: padT - 1 }, "an-lbl"); t.textContent = fmt(max); svg.appendChild(t);
   const slot = W / n, bw = Math.max(3, Math.min(22, slot * 0.36)), every = Math.ceil(n / 8);
   series.forEach((s, i) => {
     const cx = slot * i + slot / 2;
-    [["visits", "v", cx - bw - 1, "زيارات"], ["searches", "s", cx + 1, "عمليات بحث"]].forEach(([k, c, x, lbl]) => {
+    [["uv", "v", cx - bw - 1, "زوار مختلفون"], ["searches", "s", cx + 1, "عمليات بحث"]].forEach(([k, c, x, lbl]) => {
       const v = s[k], h = v ? Math.max(2, (area * v) / max) : 0;
       const r = svgEl("rect", { x, y: H - padB - h, width: bw, height: h, rx: 2 }, "an-bar " + c);
       const tt = svgEl("title"); tt.textContent = s.day + " · " + lbl + ": " + fmt(v); r.appendChild(tt);
@@ -1131,6 +1135,7 @@ function paintAnalytics(an) {
   const t = an.totals;
   $("anSub").textContent = t.visits || t.searches ? "آخر " + fmt(an.days) + " يوم: " + fmt(t.visits) + " زيارة، " + fmt(t.searches) + " بحث، " + fmt(t.cmp) + " مقارنة، " + fmt(t.fav) + " إضافة للمفضلة" : "لسه مفيش بيانات: الإحصائيات بتبدأ تتجمّع من أول زيارة بعد التحديث.";
   paintChart(an.series);
+  paintVisitors(an);
   barRows($("anBudgets"), an.budgets, (r) => "حتى " + fmt(r.budget) + " جنيه");
   barRows($("anUsage"), an.usage.slice(0, 5), (r) => USAGE_LABEL[r.usage] || r.usage);
   const ol = $("anPhones");
@@ -1143,6 +1148,92 @@ function paintAnalytics(an) {
     ol.appendChild(li);
   });
   paintKpis();
+}
+
+const hr12 = (h) => (h % 12 || 12) + " " + (h >= 12 ? "م" : "ص");
+// نسبة التغيّر عن الفترة اللي قبلها (شارة صغيرة فيها سهم مرسوم)
+function delta(cur, prev) {
+  const s = el("span", undefined, "dl");
+  if (!prev && !cur) return s;
+  if (!prev) { s.append(el("span", "جديد")); s.classList.add("up"); return s; }
+  const pct = Math.round(((cur - prev) / prev) * 100);
+  if (pct === 0) { s.append(el("span", "ثابت")); return s; }
+  s.classList.add(pct > 0 ? "up" : "dn");
+  s.append(ico(pct > 0 ? "up" : "down"), el("span", Math.abs(pct) + "%"));
+  return s;
+}
+function paintVisitors(an) {
+  const box = $("vzBox"), v = an.visitors, t = an.totals, p = an.prev;
+  box.replaceChildren();
+  const has = v.uv > 0;
+  const items = [
+    ["users", "زوار مختلفون", v.uv, delta(v.uv, p.uv), ""],
+    ["userplus", "زوار جدد", v.nv, delta(v.nv, p.nv), "new"],
+    ["repeat", "زوار راجعون", v.ret, delta(v.ret, Math.max(0, p.uv - p.nv)), "ret"],
+    ["eye", "إجمالي الزيارات", t.visits, delta(t.visits, p.visits), ""],
+  ];
+  items.forEach(([ic, label, val, d, cls]) => {
+    const c = el("div", undefined, "vz-card " + cls);
+    const top = el("div", undefined, "vz-top");
+    const b = ico(ic); b.classList.add("vz-ico");
+    top.append(b, d);
+    c.append(top, el("b", fmt(val)), el("span", label));
+    box.appendChild(c);
+  });
+  if (has) {
+    const pct = Math.round((v.ret / v.uv) * 100);
+    const bar = el("div", undefined, "vz-split");
+    bar.setAttribute("role", "img");
+    bar.setAttribute("aria-label", "جدد " + (100 - pct) + "% وراجعون " + pct + "%");
+    const a = el("i", undefined, "new"), r = el("i", undefined, "ret");
+    a.style.setProperty("--w", 100 - pct + "%"); r.style.setProperty("--w", pct + "%");
+    bar.append(a, r);
+    const lg = el("div", undefined, "vz-split-lg");
+    lg.append(el("span", "جدد " + (100 - pct) + "%", "n"), el("span", "راجعون " + pct + "%", "r"));
+    box.append(bar, lg);
+  }
+  paintInsights(an);
+  paintHours(an.hours);
+}
+function paintInsights(an) {
+  const box = $("vzInsights"), v = an.visitors, t = an.totals, p = an.prev;
+  box.replaceChildren();
+  const tips = [];
+  if (!v.uv) {
+    tips.push(t.visits ? "أرقام «المختلفين» و«الجدد» بتبدأ تتجمّع من أول زيارة بعد التحديث، والزيارات القديمة محسوبة في الإجمالي بس." : "لسه مفيش زيارات مسجّلة. أول ما يزورك حد هتظهر هنا تحليلات تلقائية.");
+  } else {
+    const rate = Math.round((v.ret / v.uv) * 100);
+    tips.push(rate >= 40 ? "معدل الرجوع " + rate + "%: جمهورك وفي وبيرجع، كمّل بتحديث الأسعار باستمرار."
+      : rate >= 20 ? "معدل الرجوع " + rate + "%: كويس. إضافة موبايلات جديدة وتحديث الأسعار هيزوّده."
+      : "معدل الرجوع " + rate + "% بس: أغلب الزوار جدد. شجّعهم يرجعوا بتفعيل «تنبيه السعر» والمفضلة، وشارك رابط الموقع في جروبات.");
+    if (p.uv >= 5) {
+      const ch = Math.round(((v.uv - p.uv) / p.uv) * 100);
+      if (ch >= 20) tips.push("الزوار زادوا " + ch + "% عن الفترة اللي قبلها: كمّل على نفس الاستراتيجية.");
+      else if (ch <= -20) tips.push("الزوار قلّوا " + Math.abs(ch) + "% عن الفترة اللي قبلها: راجع حداثة الأسعار وجرّب تنشر الموقع تاني.");
+    }
+    if (t.visits / v.uv >= 1.4) tips.push("الزائر بيرجع في المتوسط " + (t.visits / v.uv).toFixed(1) + " مرة في اليوم: ده معناه إن المحتوى مفيد ومحتاج مقارنة قبل الشراء.");
+    if (t.searches / v.uv < 0.8) tips.push("قليلين بيستخدموا شريط الميزانية (" + (t.searches / v.uv).toFixed(1) + " بحث للزائر): ممكن تبرز الأزرار السريعة أو تضيف ميزانيات شائعة.");
+  }
+  const best = an.series.reduce((m, s) => (s.uv > m.uv ? s : m), { uv: 0 });
+  if (best.uv > 0) { const [, m, d] = best.day.split("-"); tips.push("أنشط يوم: " + Number(d) + "/" + Number(m) + " (" + fmt(best.uv) + " زائر مختلف)."); }
+  tips.forEach((tx) => { const row = el("div", " " + tx, "vz-tip"); row.prepend(ico("bulb")); box.appendChild(row); });
+}
+function paintHours(hours) {
+  const box = $("anHours"), peakEl = $("anPeak");
+  box.replaceChildren();
+  const max = Math.max(...hours), total = hours.reduce((a, b) => a + b, 0);
+  if (!total) { peakEl.textContent = "لسه مفيش بيانات كفاية."; return; }
+  const peak = hours.indexOf(max);
+  const svg = svgEl("svg", { viewBox: "0 0 240 84", role: "img", "aria-label": "الزيارات حسب ساعات اليوم" });
+  hours.forEach((n, h) => {
+    const bh = n ? Math.max(2, (60 * n) / max) : 0;
+    const r = svgEl("rect", { x: h * 10 + 1, y: 64 - bh, width: 8, height: bh, rx: 2 }, "hr-bar" + (h === peak ? " pk" : ""));
+    const tt = svgEl("title"); tt.textContent = hr12(h) + ": " + fmt(n); r.appendChild(tt);
+    svg.appendChild(r);
+  });
+  [0, 6, 12, 18, 23].forEach((h) => { const t = svgEl("text", { x: h * 10 + 5, y: 80, "text-anchor": "middle" }, "an-lbl"); t.textContent = h; svg.appendChild(t); });
+  box.appendChild(svg);
+  peakEl.textContent = "الذروة حوالي الساعة " + hr12(peak) + ". الأفضل تحدّث الأسعار قبلها بساعة.";
 }
 
 function paintQuality(groups) {

@@ -603,7 +603,7 @@ app.post("/api/track", async (req, res) => {
 app.get("/api/admin/analytics", requireAdmin, async (req, res, next) => {
   try {
     const days = [7, 14, 30].includes(Number(req.query.days)) ? Number(req.query.days) : 14;
-    const from = analytics.dayKey(new Date(Date.now() - (days - 1) * 864e5));
+    const from = analytics.dayKey(new Date(Date.now() - (days * 2 - 1) * 864e5)); // ضعف المدة عشان نقارن بالفترة اللي قبلها
     res.json(analytics.summarize(await stats.find({ _id: { $gte: from } }).toArray(), days));
   } catch (e) { next(e); }
 });
