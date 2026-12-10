@@ -13,6 +13,8 @@
   var onTab = false;
   var prevUnread = null;
   var rowsCache = [];
+  var filter = "active", q = "", hits = new Map(), searchTimer = 0;   // تصفية القائمة: نشطة/مؤرشفة + بحث
+  var qrItems = [], qrEditing = false;                                  // الردود السريعة
 
   function setBadge(n) {
     var b = $("mgBadge");
@@ -43,7 +45,10 @@
     b.setAttribute("aria-current", String(!!cur && cur.id === c.id));
     var av = el("span", initial(c.name), "mg-av");
     var info = el("span", undefined, "mg-info");
-    info.append(el("b", c.name), el("span", (c.lastFrom === "a" ? "أنت: " : "") + (c.lastText || "")));
+    var snip = hits.get(c.id);
+    var nm = el("b", c.name);
+    if (c.arch) nm.appendChild(el("em", "مؤرشفة", "mg-tag"));
+    info.append(nm, el("span", snip ? "🔎 " + snip : (c.lastFrom === "a" ? "أنت: " : "") + (c.lastText || "")));
     var end = el("span", undefined, "mg-side-end");
     end.appendChild(el("span", K.clock(c.last)));
     if (c.unread) { var u = el("i", c.unread > 99 ? "99+" : String(c.unread), "a-badge"); end.appendChild(u); }
@@ -51,11 +56,23 @@
     b.addEventListener("click", function () { openChat(c); });
     return b;
   }
+  function visibleRows() {
+    var s = q.toLowerCase();
+    return rowsCache.filter(function (c) {
+      if (s) return c.name.toLowerCase().indexOf(s) > -1 || (c.lastText || "").toLowerCase().indexOf(s) > -1 || hits.has(c.id);
+      return filter === "arch" ? !!c.arch : !c.arch;
+    });
+  }
   function paintList(items, unread) {
     rowsCache = items;
-    $("mgRows").replaceChildren.apply($("mgRows"), items.map(row));
-    $("mgNone").hidden = items.length > 0;
-    $("mgSub").textContent = fmt(items.length) + " محادثة" + (unread ? " · " + fmt(unread) + " رسالة جديدة" : "");
+    var vis = visibleRows();
+    var nArch = items.filter(function (c) { return c.arch; }).length;
+    $("mgRows").replaceChildren.apply($("mgRows"), vis.map(row));
+    $("mgNone").hidden = vis.length > 0;
+    $("mgNone").textContent = q ? "مفيش نتائج للبحث ده." : filter === "arch" ? "مفيش محادثات مؤرشفة." : "مفيش رسائل لسه. أول ما زائر يراسلك هتظهر هنا.";
+    $("mgArchN").textContent = nArch ? "(" + fmt(nArch) + ")" : "";
+    $("mgSub").textContent = fmt(items.length - nArch) + " محادثة" + (nArch ? " · " + fmt(nArch) + " مؤرشفة" : "") + (unread ? " · " + fmt(unread) + " رسالة جديدة" : "");
+    syncArch();
     setBadge(unread);
     prevUnread = unread;
   }
@@ -112,6 +129,8 @@
     list.replaceChildren();
     delete list.dataset.day;
     $("mgName").textContent = c.name;
+    syncArch();
+    paintQr();
     $("mgPick").hidden = true;
     $("mgChat").hidden = false;
     $("mg").classList.add("in-chat");
@@ -146,10 +165,91 @@
     $("mgComposer").replaceChildren();
   }
 
+
+  /* ---------- أرشفة + بحث + ردود سريعة ---------- */
+  function curRow() { return cur && rowsCache.find(function (c) { return c.id === cur.id; }); }
+  function syncArch() {
+    var r = curRow();
+    $("mgArch").textContent = r && r.arch ? "إلغاء الأرشفة" : "أرشفة";
+  }
+  function repaint() { paintList(rowsCache, prevUnread || 0); }
+  $("mgArch").addEventListener("click", function () {
+    if (!cur) return;
+    var my = cur, r = curRow(), to = !(r && r.arch);
+    api("/api/admin/chats/" + encodeURIComponent(my.id) + "/archive", jsonOpts("PUT", { archived: to })).then(function () {
+      toast(to ? "اتأرشفت المحادثة" : "رجعت المحادثة للنشطة");
+      if (r) r.arch = to;
+      if (to && cur === my) closeChat();
+      repaint(); loadList();
+    }).catch(function (e) { toast(e.message, "bad"); });
+  });
+  $("mgFilter").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-f]");
+    if (!b) return;
+    filter = b.dataset.f;
+    $("mgFilter").querySelectorAll(".chip").forEach(function (c) { c.setAttribute("aria-pressed", String(c === b)); });
+    repaint();
+  });
+  $("mgSearch").addEventListener("input", function () {
+    var v = this.value.trim();
+    q = v;
+    clearTimeout(searchTimer);
+    if (v.length < 2) { hits = new Map(); repaint(); return; }
+    repaint();
+    searchTimer = setTimeout(function () {
+      api("/api/admin/chats-search?q=" + encodeURIComponent(v)).then(function (r) {
+        if (q !== v) return;
+        hits = new Map(r.items.map(function (i) { return [i.id, i.snippet]; }));
+        repaint();
+      }).catch(function () {});
+    }, 280);
+  });
+
+  function loadQr() {
+    return api("/api/admin/quick-replies").then(function (r) { qrItems = r.items || []; paintQr(); }).catch(function () {});
+  }
+  function paintQr() {
+    var box = $("mgQr");
+    box.replaceChildren();
+    if (qrEditing) {
+      var ta = el("textarea", undefined, "mg-qr-ta");
+      ta.rows = 4; ta.maxLength = 6200; ta.value = qrItems.join("\n");
+      ta.setAttribute("aria-label", "الردود السريعة، رد في كل سطر");
+      var save = el("button", "حفظ", "btn small"), cancel = el("button", "إلغاء", "btn ghost small");
+      save.type = cancel.type = "button";
+      save.addEventListener("click", function () {
+        var items = ta.value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 20);
+        api("/api/admin/quick-replies", jsonOpts("PUT", { items: items })).then(function (r) { qrItems = r.items; qrEditing = false; paintQr(); toast("اتحفظت الردود السريعة"); })
+          .catch(function (e) { toast(e.message, "bad"); });
+      });
+      cancel.addEventListener("click", function () { qrEditing = false; paintQr(); });
+      var hint = el("small", "رد واحد في كل سطر (حتى 20 رد، 300 حرف للرد).", "summary");
+      box.append(ta, hint, el("div", undefined, "mg-qr-act"));
+      box.lastChild.append(save, cancel);
+      return;
+    }
+    qrItems.forEach(function (t) {
+      var b = el("button", t.length > 34 ? t.slice(0, 33) + "…" : t, "mg-qr-chip");
+      b.type = "button"; b.title = t;
+      b.addEventListener("click", function () {
+        if (!composer) return;
+        var cur0 = composer.getText ? composer.getText().trim() : "";
+        composer.setText(cur0 ? cur0 + " " + t : t);
+        composer.focus();
+      });
+      box.appendChild(b);
+    });
+    var ed = el("button", "✎ تعديل الردود", "mg-qr-edit");
+    ed.type = "button";
+    ed.addEventListener("click", function () { qrEditing = true; paintQr(); });
+    box.appendChild(ed);
+  }
+
   /* ---------- دخول/خروج التبويب ---------- */
   window.loadChats = function () {
     onTab = true;
     clearTimeout(listTimer);
+    loadQr();
     loadList().then(function () { tickList(); if (cur) tickMsgs(); });
   };
   window.chatsLeave = function () {

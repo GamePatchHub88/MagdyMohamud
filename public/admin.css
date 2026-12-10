@@ -483,3 +483,27 @@ legend{font:700 .88rem var(--font-display);padding:0 8px;color:var(--accent-t)}
 .loc-strip:empty{display:none}
 .loc-pill{display:inline-flex;align-items:baseline;gap:8px;padding:8px 14px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:.86rem}
 .loc-pill small{color:var(--muted)}
+
+/* ===== إحصائيات: خط الفترة السابقة + رحلة الزائر + أيام الأسبوع ===== */
+.an-prev{fill:none;stroke:var(--muted);stroke-width:2;stroke-dasharray:5 4;stroke-linejoin:round;opacity:.9}
+.an-legend .lg.p{background:transparent;border:2px dashed var(--muted);height:0;border-radius:0;width:16px;align-self:center}
+.an-extra{margin-bottom:14px}
+.wk-chart svg{width:100%;height:auto;display:block}
+.an-actions{display:flex;justify-content:flex-end;margin:0 0 14px}
+/* ===== الرسائل: بحث وتصفية وأرشفة وردود سريعة ===== */
+.mg-tools{display:flex;flex-direction:column;gap:8px;padding:10px 10px 6px}
+.mg-tools input{width:100%;min-height:42px;padding:8px 12px;border-radius:var(--a-r-sm);border:1px solid var(--line-strong);background:var(--surface-2);color:var(--fg);font:inherit}
+.mg-tools input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mg-filter{display:flex;gap:6px}.mg-filter .chip em{font-style:normal;opacity:.75}
+.mg-tag{font-style:normal;font-size:.68rem;font-weight:700;margin-inline-start:6px;padding:1px 7px;border-radius:999px;background:var(--surface-2);color:var(--muted)}
+.mg-qr{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px 0;align-items:center}
+.mg-qr-chip{max-width:100%;min-height:34px;padding:4px 12px;border-radius:999px;border:1px solid var(--line-strong);background:transparent;color:var(--fg);font:600 .82rem var(--font-body);cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mg-qr-chip:hover{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-t)}
+.mg-qr-edit{min-height:34px;padding:4px 10px;border:0;background:transparent;color:var(--muted);font:600 .8rem var(--font-body);cursor:pointer;text-decoration:underline}
+.mg-qr-ta{width:100%;padding:10px 12px;border-radius:var(--a-r-sm);border:1px solid var(--line-strong);background:var(--surface-2);color:var(--fg);font:inherit;line-height:1.7;resize:vertical}
+.mg-qr-act{display:flex;gap:8px;width:100%}
+/* ===== زر التنبيهات ===== */
+#ntBtn.on{color:var(--accent-t);border-color:var(--accent);background:var(--accent-soft)}
+#anFunnel .an-bar-row{grid-template-columns:minmax(0,7.5rem) minmax(0,1fr) auto}
+#anFunnel .an-bn{white-space:nowrap;min-width:4.6rem}
+@media(max-width:560px){#anFunnel .an-bar-row{grid-template-columns:minmax(0,5.6rem) minmax(0,1fr) auto}}

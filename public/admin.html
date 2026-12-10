@@ -13,9 +13,11 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;700&display=swap">
 <link rel="stylesheet" href="/style.css?v=8">
-<link rel="stylesheet" href="/admin.css?v=10">
+<link rel="stylesheet" href="/admin.css?v=11">
+<link rel="stylesheet" href="/admin-theme.css?v=1">
 <link rel="stylesheet" href="/chat.css?v=2">
 <script src="/theme.js?v=2"></script>
+<script src="/admin-theme.js?v=1"></script>
 </head>
 <body class="adm">
 <header class="nav">
@@ -25,6 +27,7 @@
       <span>بسعرك · المدير</span>
     </a>
     <div class="nav-end">
+      <button class="icon-btn" id="ntBtn" type="button" aria-pressed="false" aria-label="تنبيهات الرسائل والبلاغات" title="تنبيهات الرسائل والبلاغات الجديدة" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 10-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 20a2 2 0 01-3.4 0"/></svg></button>
       <button class="icon-btn" id="themeBtn" type="button" aria-label="تبديل الثيم">
         <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
         <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
@@ -126,7 +129,12 @@
         <div class="vz" id="vzBox"></div>
         <div class="vz-insights" id="vzInsights"></div>
         <div class="an-chart" id="anChart" dir="ltr"></div>
-        <div class="an-legend"><span><i class="lg v"></i>زوار مختلفون</span><span><i class="lg s"></i>عمليات بحث بميزانية</span></div>
+        <div class="an-legend"><span><i class="lg v"></i>زوار مختلفون</span><span><i class="lg s"></i>عمليات بحث بميزانية</span><span><i class="lg p"></i>الفترة السابقة (زوار)</span></div>
+        <div class="an-cols an-extra">
+          <div class="an-col"><h3>رحلة الزائر</h3><div id="anFunnel"></div><p class="summary" id="anFunnelNote"></p></div>
+          <div class="an-col"><h3>أنشط أيام الأسبوع</h3><div class="wk-chart" id="anWeek" dir="ltr"></div><p class="summary" id="anWeekNote"></p></div>
+        </div>
+        <div class="an-actions"><button class="btn ghost small" id="anCsv" type="button">تصدير الإحصائيات اليومية CSV</button></div>
         <div class="an-cols">
           <div class="an-col"><h3>أكتر ميزانيات بيدوّر عليها الزوار</h3><div id="anBudgets"></div></div>
           <div class="an-col"><h3>أكتر موبايلات اهتم بيها الزوار</h3><ol class="an-list" id="anPhones"></ol></div>
@@ -432,6 +440,13 @@
         <p class="lead">الزوار بيضغطوا على «الرسائل» في الموقع، يكتبوا اسمهم ويراسلوك. اختار محادثة وردّ بنص أو صورة أو رسالة صوتية. بتتحدّث لوحدها كل كام ثانية، والمحادثة بتتمسح تلقائيًا بعد 90 يوم من آخر نشاط.</p>
         <div class="mg" id="mg">
           <aside class="mg-side" aria-label="المحادثات">
+            <div class="mg-tools">
+              <input id="mgSearch" type="search" placeholder="ابحث في الأسماء والرسائل…" aria-label="بحث في المحادثات" autocomplete="off" maxlength="60">
+              <div class="chips mg-filter" id="mgFilter" role="group" aria-label="تصفية المحادثات">
+                <button class="chip" type="button" data-f="active" aria-pressed="true">النشطة</button>
+                <button class="chip" type="button" data-f="arch" aria-pressed="false">المؤرشفة <em id="mgArchN"></em></button>
+              </div>
+            </div>
             <div class="mg-rows" id="mgRows"></div>
             <div class="mg-empty" id="mgNone" hidden>مفيش رسائل لسه. أول ما زائر يراسلك هتظهر هنا.</div>
           </aside>
@@ -441,9 +456,11 @@
               <div class="mg-main-head">
                 <button class="btn ghost small mg-back" id="mgBack" type="button">رجوع</button>
                 <b id="mgName"></b>
+                <button class="btn ghost small" id="mgArch" type="button">أرشفة</button>
                 <button class="btn danger small" id="mgDel" type="button">حذف المحادثة</button>
               </div>
               <div class="chat-list" id="mgList" role="log" aria-live="polite"></div>
+              <div class="mg-qr" id="mgQr" aria-label="ردود سريعة"></div>
               <div id="mgComposer"></div>
             </div>
           </section>
@@ -560,6 +577,7 @@
         <div class="field"><label for="fStorage">التخزين (جيجا) *</label><input id="fStorage" type="number" inputmode="decimal" min="1" max="4096" step="any" placeholder="256"></div>
         <div class="field"><label for="fCpu">المعالج</label><input id="fCpu" type="text" dir="ltr" maxlength="60" placeholder="Snapdragon 7s Gen 4" autocomplete="off"></div>
         <div class="field"><label for="fCamera">الكاميرا الرئيسية (ميجابكسل)</label><input id="fCamera" type="number" inputmode="decimal" min="2" max="300" step="any" placeholder="50"></div>
+        <div class="field"><label for="fBattery">البطارية (مللي أمبير، اختياري)</label><input id="fBattery" type="number" inputmode="numeric" min="1000" max="20000" step="50" placeholder="5000"></div>
       </div>
       <div class="edit-flags">
         <label class="check"><input type="checkbox" id="fG5"><span>يدعم 5G</span></label>
@@ -613,8 +631,9 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <script src="/lightbox.js?v=1"></script>
-<script src="/admin.js?v=10"></script>
-<script src="/chat-core.js?v=1"></script>
-<script src="/admin-chat.js?v=1"></script>
+<script src="/admin.js?v=11"></script>
+<script src="/chat-core.js?v=2"></script>
+<script src="/admin-chat.js?v=2"></script>
+<script src="/admin-notify.js?v=2"></script>
 </body>
 </html>

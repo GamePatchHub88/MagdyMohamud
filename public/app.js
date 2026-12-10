@@ -194,7 +194,10 @@ function card(x, i, extra, animate, top) {
   const dl = el("dl", "specs");
   const cpuTxt = x.cpu ? (Number.isFinite(x.cpuScore) ? `${x.cpu} · ${cpuTier(x.cpuScore)}` : x.cpu) : "غير محدد";
   const camTxt = Number.isFinite(x.camera) ? fmt(x.camera) + " ميجابكسل" : "غير محددة";
-  [["المعالج", cpuTxt], ["الرام", fmt(x.ram) + " جيجا"], ["التخزين", fmt(x.storage) + " جيجا"], ["الكاميرا الرئيسية", camTxt], ["الشبكة", x.g5 ? "5G" : "4G / غير محدد"]].forEach(([a, b]) => {
+  const specRows = [["المعالج", cpuTxt], ["الرام", fmt(x.ram) + " جيجا"], ["التخزين", fmt(x.storage) + " جيجا"], ["الكاميرا الرئيسية", camTxt]];
+  if (Number.isFinite(x.battery)) specRows.push(["البطارية", fmt(x.battery) + " مللي أمبير"]);
+  specRows.push(["الشبكة", x.g5 ? "5G" : "4G / غير محدد"]);
+  specRows.forEach(([a, b]) => {
     const d = el("div");
     d.append(el("dt", "", a), el("dd", "", b));
     dl.appendChild(d);

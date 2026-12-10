@@ -454,6 +454,7 @@
       rp.title = "بلّغ عن سعر أو معلومة غلط في الموبايل ده";
       rp.addEventListener("click", () => openReport(x));
       acts.append(c, bell, rp);
+      if (window.Insights) acts.append(window.Insights.priceBtn(x));
     },
     // بعد تحميل الأسعار: نظبط شارة «نزل سعرها» وننضّف المقارنة من موبايلات اتشالت
     onData(list) {

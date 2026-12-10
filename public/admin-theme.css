@@ -1,0 +1,33 @@
+/* مظهر لوحة المدير الجديد: خلفية متدرّجة هادية، كروت أنعم، هيدر زجاجي، وألوان تمييز قابلة للاختيار.
+   بيتحمّل بعد admin.css. اللون بيتغيّر من متغيرات التمييز بس، فمفيش حاجة بتتكسر. */
+
+/* ----- ألوان التمييز ----- */
+:root[data-pal="violet"]{--accent:#7c5cff;--accent-hover:#9277ff;--accent-t:#a99bff;--accent-soft:rgba(124,92,255,.16);--grad:linear-gradient(135deg,#6e50ff 0%,#9b6bff 100%);--ring:rgba(124,92,255,.42);--glow:rgba(124,92,255,.5)}
+:root[data-pal="ocean"]{--accent:#0a84ff;--accent-hover:#3b9dff;--accent-t:#6cb6ff;--accent-soft:rgba(10,132,255,.16);--grad:linear-gradient(135deg,#0a84ff 0%,#32c5ff 100%);--ring:rgba(10,132,255,.42);--glow:rgba(10,132,255,.5)}
+:root[data-pal="emerald"]{--accent:#10b981;--accent-hover:#34d399;--accent-t:#34d399;--accent-soft:rgba(16,185,129,.16);--grad:linear-gradient(135deg,#0ea371 0%,#34d399 100%);--ring:rgba(16,185,129,.42);--glow:rgba(16,185,129,.5);--on-accent:#04130d}
+:root[data-pal="emerald"][data-theme="light"]{--accent-t:#087a57}
+:root[data-pal="ocean"][data-theme="light"]{--accent-t:#0a63c4}
+:root[data-pal="violet"][data-theme="light"]{--accent-t:#5b3fe0}
+
+/* ----- الشكل ----- */
+.adm{--a-r:20px;--a-r-sm:12px;background:radial-gradient(760px 380px at 88% -8%,var(--accent-soft),transparent 70%),radial-gradient(640px 340px at -6% 4%,rgba(0,150,255,.07),transparent 70%),var(--bg)}
+.adm .nav{background:var(--glass);-webkit-backdrop-filter:saturate(1.5) blur(14px);backdrop-filter:saturate(1.5) blur(14px)}
+.adm .logo-mark{background:var(--grad);box-shadow:0 8px 20px -8px var(--glow)}
+.adm .a-card{border-radius:var(--a-r);border:1px solid var(--line);background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,0) 46%),var(--surface);box-shadow:var(--shadow)}
+:root[data-theme="light"] .adm .a-card{background:var(--surface)}
+.adm .a-title h1{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;width:fit-content}
+.adm .btn:not(.ghost):not(.danger){background:var(--grad);border-color:transparent;box-shadow:0 10px 24px -12px var(--glow)}
+.adm .btn:not(.ghost):not(.danger):hover{filter:brightness(1.08);box-shadow:0 12px 28px -12px var(--glow)}
+.adm .chip[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-t)}
+.adm .a-tab[aria-selected="true"]{background:var(--accent-soft);color:var(--accent-t);box-shadow:inset 0 0 0 1px var(--ring)}
+.adm .vz-card{border-radius:var(--a-r-sm);background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,0)),var(--surface-2)}
+.adm input:focus-visible,.adm textarea:focus-visible,.adm select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ----- اختيار اللون ----- */
+.pal-row{display:flex;flex-wrap:wrap;gap:10px}
+.pal-sw{display:inline-flex;align-items:center;gap:10px;min-height:46px;padding:6px 16px 6px 12px;border-radius:999px;border:1px solid var(--line-strong);background:var(--surface-2);color:var(--fg);font:600 .9rem var(--font-body);cursor:pointer}
+.pal-sw i{width:22px;height:22px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px var(--surface-2),0 0 0 4px var(--c)}
+.pal-sw.red{--c:#ee2024}.pal-sw.violet{--c:#7c5cff}.pal-sw.ocean{--c:#0a84ff}.pal-sw.emerald{--c:#10b981}
+.pal-sw[aria-checked="true"]{border-color:var(--c);background:var(--accent-soft)}
+.pal-sw:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.adm *{transition:none!important}}

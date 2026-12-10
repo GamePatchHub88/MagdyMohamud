@@ -58,3 +58,16 @@ assert.deepStrictEqual(v.prev, { visits: 3, uv: 3, nv: 1 });
 assert.strictEqual(v.hours[12], 13);
 assert.strictEqual(v.series[1].uv, 6);
 console.log("analytics tests passed");
+
+// الفترة السابقة (للمقارنة على الرسم): نفس طول الفترة ومرتبة من الأقدم للأحدث
+{
+  const { summarize } = require("../lib/analytics");
+  const today = new Date("2026-12-10T12:00:00Z");
+  const key = (i) => new Date(today.getTime() - i * 864e5).toISOString().slice(0, 10);
+  const s = summarize([{ _id: key(0), uv: 5 }, { _id: key(7), uv: 3 }, { _id: key(8), uv: 4 }], 7, today);
+  assert.strictEqual(s.prevUv.length, 7);
+  assert.strictEqual(s.prevUv[6], 3);   // آخر يوم في الفترة السابقة = قبل 7 أيام
+  assert.strictEqual(s.prevUv[5], 4);
+  assert.strictEqual(s.prevUv[0], 0);
+  console.log("analytics prevUv ok");
+}

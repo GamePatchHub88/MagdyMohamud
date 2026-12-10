@@ -11,7 +11,14 @@ let r = validatePhoneEdit(ok, cur, T);
 assert.ok(!r.error);
 assert.strictEqual(r.set.priceDate, "2026-12-01");
 assert.strictEqual(r.set.key, "سامسونج|galaxy a17 5g|8|256");
-assert.deepStrictEqual(Object.keys(r.unset).sort(), ["image"]);
+assert.deepStrictEqual(Object.keys(r.unset).sort(), ["battery", "image"]);
+
+// البطارية اختيارية: قيمة سليمة بتتخزّن، وقيمة برّه 1000–20000 بتترفض
+r = validatePhoneEdit({ ...ok, battery: "5000" }, cur, T);
+assert.strictEqual(r.set.battery, 5000);
+assert.ok(!("battery" in r.unset));
+assert.match(validatePhoneEdit({ ...ok, battery: "50" }, cur, T).error, /البطارية/);
+assert.match(validatePhoneEdit({ ...ok, battery: "abc" }, cur, T).error, /البطارية/);
 
 // تغيير السعر مع بقاء التاريخ القديم: التاريخ يبقى النهارده
 r = validatePhoneEdit({ ...ok, price: "18,900" }, cur, T);

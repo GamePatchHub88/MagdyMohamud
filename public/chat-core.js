@@ -333,6 +333,8 @@
     refresh();
     return {
       el: root,
+      setText: function (t) { ta.value = String(t || "").slice(0, 1000); grow(); refresh(); showErr(""); },
+      getText: function () { return ta.value; },
       focus: function () { try { ta.focus({ preventScroll: true }); } catch (e) { ta.focus(); } },
       // لما النافذة تتقفل: نوقف أي تسجيل شغّال عشان الميكروفون ما يفضلش مفتوح
       abort: function () { if (R) endRec("cancel"); },

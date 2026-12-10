@@ -86,3 +86,11 @@ assert.strictEqual(c.rows[0].camera, 50);
 assert.ok(!("cpu" in c.rows[1]) && !("camera" in c.rows[1])); // فاضيين: مش بيتخزّنوا، فمايمسحوش بيانات قديمة
 
 console.log("كل الاختبارات نجحت");
+
+// عمود البطارية (اختياري): بيقبل "5,000 mAh" أو "٥٠٠٠"، وأي قيمة برّه 1000–20000 بتتجاهل من غير ما ترفض الصف
+{
+  const { rows, rejected } = parseFile(Buffer.from('brand,name,price,ram,storage,battery\nسامسونج,A15,9000,6,128,"5,000 mAh"\nشاومي,Note 13,8000,8,256,500\n'), "a.csv", "2026-12-10");
+  assert.strictEqual(rejected.length, 0);
+  assert.strictEqual(rows[0].battery, 5000);
+  assert.ok(!("battery" in rows[1]));
+}

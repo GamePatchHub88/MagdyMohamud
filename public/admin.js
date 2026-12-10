@@ -251,6 +251,7 @@ function row(p) {
   meta.appendChild(el("span", `${fmt(p.ram)}GB / ${fmt(p.storage)}GB`, "tag"));
   if (p.cpu) meta.appendChild(el("span", p.cpu, "tag"));
   if (Number.isFinite(p.camera)) meta.appendChild(el("span", fmt(p.camera) + " MP", "tag"));
+  if (Number.isFinite(p.battery)) meta.appendChild(el("span", fmt(p.battery) + " mAh", "tag"));
   if (p.g5) meta.appendChild(el("span", "5G", "tag ok"));
   if (p.cn) meta.appendChild(el("span", "صيني", "tag violet"));
   const old = daysOld(p.priceDate);
@@ -345,7 +346,7 @@ async function loadPhones() {
 }
 
 /* ---------- نافذة الإضافة والتعديل ---------- */
-const F = { brand: "fBrand", name: "fName", price: "fPrice", ram: "fRam", storage: "fStorage", cpu: "fCpu", camera: "fCamera", priceDate: "fDate", url: "fUrl", image: "fImage" };
+const F = { brand: "fBrand", name: "fName", price: "fPrice", ram: "fRam", storage: "fStorage", cpu: "fCpu", camera: "fCamera", battery: "fBattery", priceDate: "fDate", url: "fUrl", image: "fImage" };
 function paintEditImg() {
   const v = $("fImage").value.trim(), img = $("fImgPrev");
   img.hidden = !isHttps(v);
@@ -412,10 +413,10 @@ function csvCell(v, isText) {
 function exportCsv() {
   const list = filtered();
   if (!list.length) { toast("مفيش موبايلات للتصدير", "bad"); return; }
-  const head = ["brand", "name", "price", "ram", "storage", "cpu", "camera", "5g", "chinese", "url", "image", "date"];
+  const head = ["brand", "name", "price", "ram", "storage", "cpu", "camera", "battery", "5g", "chinese", "url", "image", "date"];
   const lines = list.map((p) => [
     csvCell(p.brand, 1), csvCell(p.name, 1), p.price, p.ram, p.storage, csvCell(p.cpu, 1),
-    Number.isFinite(p.camera) ? p.camera : "", p.g5 ? 1 : 0, p.cn ? 1 : 0, csvCell(p.url, 1), csvCell(p.image, 1), csvCell(p.priceDate),
+    Number.isFinite(p.camera) ? p.camera : "", Number.isFinite(p.battery) ? p.battery : "", p.g5 ? 1 : 0, p.cn ? 1 : 0, csvCell(p.url, 1), csvCell(p.image, 1), csvCell(p.priceDate),
   ].join(","));
   const blob = new Blob(["\ufeff" + head.join(",") + "\n" + lines.join("\n") + "\n"], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
@@ -525,7 +526,7 @@ function paintAvatar(name, src) {
   img.hidden = !src;
   if (src) { img.src = src; img.alt = name; } else img.removeAttribute("src");
 }
-function paintHero(o) {
+function paintOwnerHero(o) {
   const src = o.hero === "file" ? "/api/hero-image?v=" + o.heroV : o.hero === "url" ? o.heroUrl : "";
   const img = $("heroPrevImg");
   img.hidden = !src; $("heroPrevTxt").hidden = !!src;
@@ -539,7 +540,7 @@ async function loadOwner() {
     $("ownerName").value = o.name; $("ownerBio").value = o.bio || "";
     $("delPhoto").hidden = !o.hasPhoto;
     paintAvatar(o.name, o.hasPhoto ? "/api/owner-photo?v=" + o.photoV : "");
-    paintHero(o);
+    paintOwnerHero(o);
   } catch { /* api() بيعرض شاشة الدخول عند الحاجة */ }
 }
 // تصغير الصورة في المتصفح (حد أقصى 900px) عشان صور الموبايل الكبيرة ما تتخطاش حد الرفع
@@ -1199,12 +1200,12 @@ function paintKpis() {
   });
 }
 
-function paintChart(series) {
+function paintChart(series, prevUv) {
   const box = $("anChart");
   box.replaceChildren();
   const W = 640, H = 176, padB = 24, padT = 10, n = series.length, area = H - padB - padT;
-  const max = Math.max(1, ...series.map((s) => Math.max(s.uv, s.searches)));
-  const svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "رسم بياني للزيارات وعمليات البحث اليومية" });
+  const max = Math.max(1, ...series.map((s) => Math.max(s.uv, s.searches)), ...(prevUv || []));
+  const svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "رسم بياني للزيارات وعمليات البحث اليومية مع مقارنة بالفترة السابقة" });
   [0.5, 1].forEach((f) => { const y = H - padB - area * f; svg.appendChild(svgEl("line", { x1: 0, x2: W, y1: y, y2: y }, "an-grid")); });
   const t = svgEl("text", { x: 2, y: padT - 1 }, "an-lbl"); t.textContent = fmt(max); svg.appendChild(t);
   const slot = W / n, bw = Math.max(3, Math.min(22, slot * 0.36)), every = Math.ceil(n / 8);
@@ -1223,8 +1224,72 @@ function paintChart(series) {
       svg.appendChild(lb);
     }
   });
+  if (prevUv && prevUv.some((v) => v > 0) && prevUv.length === n) {
+    const pts = prevUv.map((v, i) => (slot * i + slot / 2).toFixed(1) + "," + (H - padB - (area * v) / max).toFixed(1));
+    svg.appendChild(svgEl("polyline", { points: pts.join(" ") }, "an-prev"));
+  }
   box.appendChild(svg);
 }
+
+/* مسار الزائر: زيارات ثم بحث ثم تفاعل مع موبايل (مقارنة/حفظ/مشاركة/تنبيه) */
+function paintFunnel(an) {
+  const box = $("anFunnel"), t = an.totals;
+  const act = (t.cmp || 0) + (t.fav || 0) + (t.share || 0) + (t.alert || 0);
+  box.replaceChildren();
+  if (!t.visits) { box.appendChild(el("p", "لسه مفيش بيانات كفاية.", "summary")); $("anFunnelNote").textContent = ""; return; }
+  const steps = [["زيارات", t.visits], ["عمليات بحث", t.searches || 0], ["تفاعل مع موبايل", act]];
+  const max = Math.max(1, ...steps.map((s) => s[1]));
+  steps.forEach(([label, n], i) => {
+    const row = el("div", undefined, "an-bar-row");
+    const tr = el("u", undefined, "an-track"), f = el("i");
+    f.style.setProperty("--w", Math.max(3, Math.round((n / max) * 100)) + "%");
+    tr.appendChild(f);
+    const pct = i ? Math.round((n / t.visits) * 100) + "%" : "100%";
+    row.append(el("span", label, "an-bl"), tr, el("b", fmt(n) + " · " + pct, "an-bn"));
+    box.appendChild(row);
+  });
+  const sr = Math.round(((t.searches || 0) / t.visits) * 100), ar = Math.round((act / t.visits) * 100);
+  $("anFunnelNote").textContent = sr < 40 ? "أقل من نص الزوار بيجرّبوا البحث بالميزانية، جرّب تبرز خانة الميزانية أكتر في أول الصفحة." : ar < 10 ? "الزوار بيدوّروا بس قليل منهم بيحفظ أو يقارن، ممكن يفيد تفكّرهم بالمقارنة والتنبيه." : "نسبة التفاعل كويسة، كمّل على نفس الشكل.";
+}
+
+/* أنشط أيام الأسبوع (متوسط الزيارات لكل يوم) */
+const WEEKDAYS = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+function paintWeekdays(series) {
+  const box = $("anWeek"), note = $("anWeekNote");
+  box.replaceChildren();
+  const sum = Array(7).fill(0), cnt = Array(7).fill(0);
+  series.forEach((s) => { const d = new Date(s.day + "T12:00:00Z").getUTCDay(); sum[d] += s.visits; cnt[d]++; });
+  const avg = sum.map((v, i) => (cnt[i] ? v / cnt[i] : 0));
+  const max = Math.max(...avg);
+  if (!max) { note.textContent = "لسه مفيش بيانات كفاية."; return; }
+  const W = 320, H = 110, bw = 30, gap = (W - bw * 7) / 6;
+  const svg = svgEl("svg", { viewBox: "0 0 " + W + " " + (H + 22), role: "img", "aria-label": "متوسط الزيارات حسب يوم الأسبوع" });
+  const order = [6, 0, 1, 2, 3, 4, 5]; // من السبت
+  const best = avg.indexOf(max);
+  order.forEach((d, i) => {
+    const h = Math.max(2, (avg[d] / max) * H), x = i * (bw + gap);
+    const r = svgEl("rect", { x, y: H - h, width: bw, height: h, rx: 4 }, "an-bar " + (d === best ? "v" : "s"));
+    const tt = svgEl("title"); tt.textContent = WEEKDAYS[d] + ": " + (Math.round(avg[d] * 10) / 10) + " زيارة في المتوسط"; r.appendChild(tt);
+    svg.appendChild(r);
+    const lb = svgEl("text", { x: x + bw / 2, y: H + 15, "text-anchor": "middle" }, "an-lbl");
+    lb.textContent = WEEKDAYS[d].replace("ال", "").slice(0, 4);
+    svg.appendChild(lb);
+  });
+  box.appendChild(svg);
+  note.textContent = "أنشط يوم: " + WEEKDAYS[best] + " (متوسط " + (Math.round(max * 10) / 10) + " زيارة).";
+}
+
+function exportAnalyticsCsv() {
+  if (!anData) return;
+  const rows = [["التاريخ", "الزيارات", "الزوار المختلفون", "عمليات البحث"], ...anData.series.map((s) => [s.day, s.visits, s.uv, s.searches])];
+  const csv = "\ufeff" + rows.map((r) => r.join(",")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  a.download = "analytics-" + anData.days + "d.csv";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+$("anCsv").addEventListener("click", exportAnalyticsCsv);
 
 function barRows(box, rows, labelOf) {
   box.replaceChildren();
@@ -1244,7 +1309,9 @@ function paintAnalytics(an) {
   anData = an;
   const t = an.totals;
   $("anSub").textContent = t.visits || t.searches ? "آخر " + fmt(an.days) + " يوم: " + fmt(t.visits) + " زيارة، " + fmt(t.searches) + " بحث، " + fmt(t.cmp) + " مقارنة، " + fmt(t.fav) + " إضافة للمفضلة" : "لسه مفيش بيانات: الإحصائيات بتبدأ تتجمّع من أول زيارة بعد التحديث.";
-  paintChart(an.series);
+  paintChart(an.series, an.prevUv);
+  paintFunnel(an);
+  paintWeekdays(an.series);
   paintVisitors(an);
   barRows($("anBudgets"), an.budgets, (r) => "حتى " + fmt(r.budget) + " جنيه");
   barRows($("anUsage"), an.usage.slice(0, 5), (r) => USAGE_LABEL[r.usage] || r.usage);

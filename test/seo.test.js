@@ -50,7 +50,8 @@ assert.ok(seo.notFoundPage(S).includes("noindex"));
 // sitemap: صفحات الموبايلات والشركات والميزانيات + الرئيسية، من غير تكرار
 const sm = seo.sitemap(S, phones, "2026-12-08");
 const locs = [...sm.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]);
-assert.strictEqual(locs.length, 1 + seo.BUDGETS.length + 3 + phones.length);
+assert.strictEqual(locs.length, 2 + seo.BUDGETS.length + 3 + phones.length);
+assert.ok(locs.includes(S + "/brands"));
 assert.strictEqual(new Set(locs).size, locs.length);
 assert.ok(sm.includes("<lastmod>2026-12-08</lastmod>"));
 
@@ -62,3 +63,25 @@ assert.ok(hl.includes('href="/budget/20000"') && hl.includes('href="/brand/apple
 phones.forEach((p) => { const s = seo.score(p); assert.ok(s >= 0 && s <= 100); });
 
 console.log("seo tests ok");
+
+// صفحة الشركة: حقائق نصية + FAQPage، وصفحة كل الشركات
+{
+  const xi = phones.filter((x) => x.brand === "شاومي");
+  const html = seo.brandPage(S, "شاومي", xi);
+  assert.ok(html.includes("sp-facts") && html.includes("كام أرخص موبايل"));
+  const types = JSON.stringify(ld(html));
+  assert.ok(types.includes("FAQPage") || html.includes("FAQPage"));
+  const bp = seo.brandsPage(S, phones);
+  assert.ok(bp.includes("/brand/") && bp.includes("3 شركة".replace("3", String(new Set(phones.map((x) => x.brand)).size))) );
+}
+// صفحة الموبايل: رسم تاريخ السعر يظهر بس لو فيه نقطتين على الأقل
+{
+  const H = require("../lib/history");
+  const pts = H.toPoints([{ at: "2026-11-01", price: 13000 }, { at: "2026-11-20", price: 12800 }], 12500, Date.parse("2026-12-10"));
+  assert.strictEqual(pts.length, 3);
+  const withH = seo.phonePage(S, phones[0], phones, pts);
+  assert.ok(withH.includes("hist-svg") && withH.includes("تاريخ سعر"));
+  assert.ok(!seo.phonePage(S, phones[0], phones, [{ t: 1, p: 12500 }]).includes("hist-svg"));
+  assert.ok(!seo.phonePage(S, phones[0], phones).includes("hist-svg"));
+}
+console.log("seo extra tests passed");

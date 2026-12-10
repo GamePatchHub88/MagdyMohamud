@@ -9,6 +9,7 @@ const { parseFile } = require("./lib/parse");
 const { chipScore } = require("./lib/chipsets");
 const { validatePhoneEdit } = require("./lib/phoneEdit");
 const seo = require("./lib/seo");
+const history = require("./lib/history");
 const maint = require("./lib/maintenance");
 const { validateReport, createLimiter, REASONS } = require("./lib/reports");
 const bulk = require("./lib/bulk");
@@ -904,8 +905,8 @@ app.get("/api/admin/template.csv", requireAdmin, (req, res) => {
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", 'attachment; filename="phones-template.csv"');
   res.send(
-    "﻿brand,name,price,ram,storage,cpu,camera,5g,chinese,url,image,date\n" +
-    "samsung,Galaxy A17 5G,19850,8,256,Exynos 1330,50,1,0,https://mobilemasr.com/en/products/show/samsung-galaxy-a17-5g-ram-8-gb-256-gb-blue-new-sn002114,https://example.com/phone.jpg,2026-12-06\n"
+    "﻿brand,name,price,ram,storage,cpu,camera,battery,5g,chinese,url,image,date\n" +
+    "samsung,Galaxy A17 5G,19850,8,256,Exynos 1330,50,5000,1,0,https://mobilemasr.com/en/products/show/samsung-galaxy-a17-5g-ram-8-gb-256-gb-blue-new-sn002114,https://example.com/phone.jpg,2026-12-06\n"
   );
 });
 
@@ -1075,7 +1076,15 @@ app.get("/phone/:slug", async (req, res, next) => {
   try {
     const { list } = await publicPhones();
     const p = list.find((x) => seo.phoneSlug(x) === req.params.slug);
-    sendPage(res, p ? seo.phonePage(siteOrigin(req), p, list) : seo.notFoundPage(siteOrigin(req)), p ? 200 : 404);
+    let pts = [];
+    if (p) { try { pts = history.toPoints(await priceHistory.find({ key: keyOf(p) }, { projection: { at: 1, price: 1 } }).sort({ at: 1 }).limit(200).toArray(), p.price); } catch { /* الرسم اختياري */ } }
+    sendPage(res, p ? seo.phonePage(siteOrigin(req), p, list, pts) : seo.notFoundPage(siteOrigin(req)), p ? 200 : 404);
+  } catch (e) { next(e); }
+});
+app.get("/brands", async (req, res, next) => {
+  try {
+    const { list } = await publicPhones();
+    sendPage(res, seo.brandsPage(siteOrigin(req), list));
   } catch (e) { next(e); }
 });
 app.get("/brand/:slug", async (req, res, next) => {
@@ -1210,7 +1219,7 @@ async function chatSave(c, from, built) {
   await chatMsgs.insertOne(doc);
   await chats.updateOne(
     { _id: c._id },
-    { $set: { last: at, lastText: chat.previewOf(built.doc), lastFrom: from }, $inc: from === "v" ? { unA: 1 } : { unV: 1 } }
+    { $set: { last: at, lastText: chat.previewOf(built.doc), lastFrom: from, ...(from === "v" ? { arch: false } : {}) }, $inc: from === "v" ? { unA: 1 } : { unV: 1 } }
   );
   return doc;
 }
@@ -1317,7 +1326,7 @@ app.get("/api/admin/chats", requireAdmin, async (req, res, next) => {
     const list = await chats.find({ seq: { $gt: 0 } }, { projection: { sh: 0, ih: 0 } }).sort({ last: -1 }).limit(200).toArray();
     res.json({
       unread: list.reduce((a, c) => a + (c.unA || 0), 0),
-      items: list.map((c) => ({ id: String(c._id), name: c.name, at: c.at, last: c.last, lastText: c.lastText || "", lastFrom: c.lastFrom || "", unread: c.unA || 0, total: c.seq || 0 })),
+      items: list.map((c) => ({ id: String(c._id), name: c.name, at: c.at, last: c.last, lastText: c.lastText || "", lastFrom: c.lastFrom || "", unread: c.unA || 0, total: c.seq || 0, arch: !!c.arch })),
     });
   } catch (e) { next(e); }
 });
@@ -1363,6 +1372,75 @@ app.delete("/api/admin/chats/:id", requireAdmin, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+
+/* ---------- تاريخ سعر موبايل (عام): بيرسم المنحنى في كارت الموبايل ---------- */
+// المفتاح بيتركّب من بيانات عامة (الشركة|الاسم|الرام|التخزين)، فمفيش حاجة سرية. بنقبل بس موبايل موجود فعلًا في القائمة.
+app.get("/api/history", async (req, res, next) => {
+  try {
+    const k = String(req.query.k || "").trim().toLowerCase().slice(0, 200);
+    const { list } = await publicPhones();
+    const p = k ? list.find((x) => keyOf(x) === k) : null;
+    if (!p) return res.status(404).json({ error: "الموبايل مش موجود" });
+    const rows = await priceHistory.find({ key: k }, { projection: { at: 1, price: 1 } }).sort({ at: 1 }).limit(200).toArray();
+    const points = history.toPoints(rows, p.price);
+    res.setHeader("Cache-Control", "public, max-age=120, s-maxage=300, stale-while-revalidate=600");
+    res.json({ points, stats: history.stats(points) });
+  } catch (e) { next(e); }
+});
+
+/* ---------- إشعارات المدير: أرقام خفيفة (رسائل جديدة + بلاغات مفتوحة) بيسألها المتصفح كل شوية ---------- */
+app.get("/api/admin/notify", requireAdmin, async (req, res, next) => {
+  try {
+    noStore(res);
+    const [u, open] = await Promise.all([
+      chats.aggregate([{ $group: { _id: null, unread: { $sum: "$unA" }, chats: { $sum: { $cond: [{ $gt: ["$unA", 0] }, 1, 0] } } } }]).toArray(),
+      reports.countDocuments({ status: "open" }),
+    ]);
+    res.json({ unread: u[0]?.unread || 0, chats: u[0]?.chats || 0, reports: open });
+  } catch (e) { next(e); }
+});
+
+/* ---------- ردود سريعة جاهزة للدردشة ---------- */
+const QR_DEFAULT = ["أهلًا بيك 👋 إزاي أقدر أساعدك؟", "هراجع السعر وأرد عليك في أقرب وقت.", "شكرًا لتواصلك معانا 🙏"];
+app.get("/api/admin/quick-replies", requireAdmin, async (req, res, next) => {
+  try {
+    noStore(res);
+    const d = await meta.findOne({ _id: "quickReplies" });
+    res.json({ items: Array.isArray(d?.items) ? d.items : QR_DEFAULT });
+  } catch (e) { next(e); }
+});
+app.put("/api/admin/quick-replies", requireAdmin, async (req, res, next) => {
+  try {
+    const raw = Array.isArray(req.body?.items) ? req.body.items : null;
+    if (!raw) return res.status(400).json({ error: "الشكل غير صالح" });
+    const items = [...new Set(raw.map((t) => String(t ?? "").replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim().slice(0, 300)).filter(Boolean))].slice(0, 20);
+    await meta.updateOne({ _id: "quickReplies" }, { $set: { items, at: new Date() } }, { upsert: true });
+    res.json({ ok: true, items });
+  } catch (e) { next(e); }
+});
+
+/* ---------- أرشفة محادثة + بحث في نصوص الرسائل ---------- */
+app.put("/api/admin/chats/:id/archive", requireAdmin, async (req, res, next) => {
+  try {
+    const _id = adminChatId(req, res);
+    if (!_id) return;
+    const r = await chats.updateOne({ _id }, { $set: { arch: !!req.body?.archived } });
+    if (!r.matchedCount) return res.status(404).json({ error: "المحادثة مش موجودة" });
+    res.json({ ok: true, archived: !!req.body?.archived });
+  } catch (e) { next(e); }
+});
+app.get("/api/admin/chats-search", requireAdmin, async (req, res, next) => {
+  try {
+    noStore(res);
+    const q = String(req.query.q ?? "").trim().slice(0, 60);
+    if (q.length < 2) return res.json({ items: [] });
+    const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    const msgs = await chatMsgs.find({ text: re }, { projection: { cid: 1, text: 1, at: 1 }, maxTimeMS: 3000 }).sort({ at: -1 }).limit(80).toArray();
+    const seen = new Map();
+    for (const m of msgs) if (!seen.has(String(m.cid))) seen.set(String(m.cid), { id: String(m.cid), snippet: String(m.text).replace(/\s+/g, " ").slice(0, 120), at: m.at });
+    res.json({ items: [...seen.values()] });
+  } catch (e) { next(e); }
+});
 
 /* ---------- الملفات الثابتة ---------- */
 // no-cache: المتصفح يتأكد من النسخة الجديدة في كل مرة (بيستخدم ETag فمفيش تحميل زيادة لو مفيش تغيير)
