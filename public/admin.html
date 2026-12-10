@@ -104,6 +104,8 @@
 
     <!-- ========== نظرة عامة: إحصائيات + جودة البيانات + آخر نشاط ========== -->
     <section class="a-panel" id="p-overview" role="tabpanel">
+      <div class="ov-hero" id="ovHero" aria-live="polite"></div>
+      <div class="ov-actions" id="ovActions" role="group" aria-label="اختصارات سريعة"></div>
       <div class="a-stats" id="ovStats"></div>
 
       <div class="a-card">
@@ -265,9 +267,18 @@
       <div class="a-card">
         <div class="a-head">
           <div><h2>سرعة الموقع</h2><span class="summary" id="spSub"></span></div>
+          <button class="btn small" id="spRun" type="button">افحص السرعة وشخّص السبب</button>
         </div>
         <div class="a-metrics" id="spGrid"></div>
         <ul class="tips" id="spTips" hidden></ul>
+      </div>
+
+      <div class="a-card" id="dgCard" hidden>
+        <div class="a-head">
+          <div><h2>تشخيص سبب البطء</h2><span class="summary" id="dgSub"></span></div>
+        </div>
+        <div class="dg-verdict" id="dgVerdict"></div>
+        <div class="dg-list" id="dgList"></div>
       </div>
 
       <div class="a-card">

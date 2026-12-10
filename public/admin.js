@@ -673,6 +673,50 @@ function paintSpeed() {
   $("spTips").replaceChildren(...tips.map((t) => el("li", t)));
 }
 
+/* ---- تشخيص سبب البطء: بيربط القياسات ببعض ويطلّع السبب الأرجح وحله ---- */
+function diagnose() {
+  const s = stor.speed, sv = stor.server, out = [];
+  const add = (level, title, why, fix, w) => out.push({ level, title, why, fix, w });
+  const perPhone = s.phonesCount ? s.payloadBytes / s.phonesCount : 0;
+  const netPart = s.queryMs - s.pingAvg;
+  if (s.pingAvg > 250) add("bad", "قاعدة البيانات بعيدة عن السيرفر", "كل طلب بياخد " + Math.round(s.pingAvg) + " ms بس للوصول للقاعدة، وده بيتضاعف في كل صفحة.", "انقل القاعدة (Region) لنفس منطقة السيرفر أو أقرب منطقة ليه.", 95);
+  else if (s.pingAvg > 80) add("warn", "الاتصال بالقاعدة أبطأ من المثالي", "متوسط " + Math.round(s.pingAvg) + " ms (المثالي أقل من 80).", "اتأكد إن القاعدة والسيرفر في نفس المنطقة.", 55);
+  if (s.pingMax > 200 && s.pingMax > s.pingMin * 4) add("warn", "الاتصال بالقاعدة مش ثابت", "أبطأ قياس " + Math.round(s.pingMax) + " ms مقابل " + Math.round(s.pingMin) + " ms لأسرع واحد.", "ده غالبًا ضغط مؤقت على الاستضافة. أعد الفحص بعد دقيقة، ولو استمر فكّر في ترقية خطة القاعدة.", 50);
+  if (s.queryMs > 500 && s.pingAvg <= 250) add("bad", "جلب الموبايلات من القاعدة بطيء", "الجلب أخد " + Math.round(s.queryMs) + " ms رغم إن الاتصال نفسه سريع، يعني المشكلة في حجم أو شكل البيانات.", "قلّل البيانات (الموبايلات القديمة والصور) واتأكد من فهرس السعر.", 85);
+  else if (s.queryMs > 150 && netPart > 150) add("warn", "نقل البيانات من القاعدة بياخد وقت", "فرق ~" + Math.round(netPart) + " ms بين الجلب والاتصال المجرّد.", "تقليل حجم السجلات هيخفّضه.", 45);
+  if (s.payloadBytes > 800 * 1024) add("bad", "قائمة الموبايلات كبيرة جدًا", "كل زائر بيحمّل " + fmtBytes(s.payloadBytes) + " (" + fmt(s.phonesCount) + " موبايل) قبل ما الصفحة تتفتح.", "احذف الموبايلات القديمة أو المكررة من «الأشياء المخزّنة».", 90);
+  else if (s.payloadBytes > 300 * 1024) add("warn", "حجم البيانات فوق المستحسن", "الحجم " + fmtBytes(s.payloadBytes) + " والمستحسن أقل من 300KB.", "راجع الموبايلات اللي مش مهمة.", 50);
+  if (perPhone > 5 * 1024) add("warn", "سجلات الموبايلات تقيلة", "متوسط السجل " + fmtBytes(perPhone) + ". الطبيعي أقل من 2KB، ودي علامة على صور مدمجة (base64) أو نصوص طويلة.", "استخدم روابط https للصور بدل رفعها داخل بيانات الموبايل.", 70);
+  if (sv.uptimeSec < 120) add("warn", "السيرفر لسه بادئ حالًا", "شغّال من " + sv.uptimeSec + " ثانية بس، فأول الطلبات بتبقى أبطأ (cold start) والتخزين المؤقت لسه فاضي.", "أعد الفحص بعد دقيقة. لو بيتكرر، الاستضافة بتوقّف السيرفر عند عدم الاستخدام.", 60);
+  if (sv.lagMs > 100) add(sv.lagMs > 300 ? "bad" : "warn", "السيرفر مشغول", "أعلى تأخّر في المعالجة آخر دقيقتين " + sv.lagMs + " ms، يعني عمليات تقيلة بتشغله.", "قلّل العمليات المتزامنة (رفع ملفات كبيرة مثلًا)، أو ارفع موارد الاستضافة.", sv.lagMs > 300 ? 88 : 58);
+  else if (sv.load1 / sv.cpus > 1) add("warn", "ضغط على معالج الاستضافة", "الحِمل " + sv.load1.toFixed(1) + " على " + sv.cpus + " نواة.", "فكّر في خطة أقوى لو الزيارات زادت.", 52);
+  if (sv.rssBytes > 450 * 1048576 || sv.heapBytes / sv.heapTotal > 0.9) add("warn", "ذاكرة السيرفر قربت تخلص", "بيستهلك " + Math.round(sv.rssBytes / 1048576) + " MB.", "أعد تشغيل الخدمة، ولو بيتكرر ارفع الذاكرة.", 55);
+  if (stor.db && (stor.db.storageSize + stor.db.indexSize) / stor.limitBytes > 0.85) add("warn", "مساحة القاعدة قربت تخلص", "المساحة المستخدمة فوق 85%، وده ممكن يبطّئ الكتابة.", "احذف الصور والعناصر الكبيرة.", 48);
+  if (client.fetchMs > 1500 && s.queryMs < 300 && s.payloadBytes < 500 * 1024) add("warn", "البطء من إنترنتك", "السيرفر ردّ بسرعة، لكن التحميل عندك أخد " + Math.round(client.fetchMs) + " ms.", "جرّب شبكة أو متصفح تاني. المشكلة غالبًا مش في الموقع.", 65);
+  if (client.me > 800 && s.pingAvg < 100) add("warn", "رد السيرفر بطيء رغم سرعة القاعدة", "طلب بسيط أخد " + Math.round(client.me) + " ms.", "المسافة بينك وبين الاستضافة بعيدة، أو السيرفر مشغول لحظيًا.", 62);
+  if (client.load > 3500 && client.fetchMs < 1000) add("warn", "تحميل الصفحة نفسها تقيل", "الصفحة أخدت " + Math.round(client.load) + " ms لحد الاكتمال.", "مسح الكاش وإعادة التحميل، وتأكد إن الضغط (gzip) شغال في الاستضافة.", 40);
+  return out.sort((a, b) => b.w - a.w);
+}
+function paintDiagnosis() {
+  const card = $("dgCard"), list = diagnose(), vd = $("dgVerdict"), box = $("dgList");
+  card.hidden = false;
+  vd.replaceChildren(); box.replaceChildren();
+  const top = list[0], bad = list.some((x) => x.level === "bad");
+  vd.className = "dg-verdict " + (!top ? "good" : bad ? "bad" : "ok");
+  $("dgSub").textContent = !top ? "مفيش مشاكل ظاهرة" : fmt(list.length) + (list.length > 2 ? " أسباب محتملة" : " سبب محتمل") + " مرتّبة من الأرجح";
+  const ic = ico(!top ? "check" : "alert"); ic.classList.add("dg-ico");
+  const tx = el("div");
+  tx.append(el("b", !top ? "السرعة ممتازة ومفيش سبب بطء" : "السبب الأرجح: " + top.title), el("span", !top ? "كل القياسات داخل الحدود الطبيعية، والموقع بيفتح بسرعة للزوار." : top.why));
+  vd.append(ic, tx);
+  list.forEach((x, i) => {
+    const d = el("article", undefined, "dg-item " + x.level);
+    const n = el("span", String(i + 1), "dg-n");
+    const b = el("div"); b.append(el("b", x.title), el("p", x.why), el("p", "الحل: " + x.fix, "dg-fix"));
+    d.append(n, b);
+    box.appendChild(d);
+  });
+}
+
 function itemList() {
   const q = $("itQ").value.trim().toLowerCase();
   return stor.items.filter((i) => (itFilter === "all" || i.type === itFilter) && (!q || (i.label + " " + i.sub).toLowerCase().includes(q))).sort((a, b) => b.bytes - a.bytes);
@@ -750,16 +794,17 @@ let storBusy = false;
 async function loadStorage() {
   if (storBusy) return;
   storBusy = true;
-  $("stRefresh").disabled = true; $("stSub").textContent = "بيتحمّل...";
+  $("stRefresh").disabled = true; $("spRun").disabled = true; $("stSub").textContent = "بيتحمّل...";
   try {
     const [d] = await Promise.all([api("/api/admin/storage"), measureClient()]);
     stor = d;
     [...itSel].forEach((k) => { if (!d.items.some((i) => i.key === k)) itSel.delete(k); });
-    paintUsage(); paintSpeed(); paintItems();
+    paintUsage(); paintSpeed(); paintDiagnosis(); paintItems();
   } catch (e) { $("stSub").textContent = e.message; toast(e.message, "bad"); }
-  finally { storBusy = false; $("stRefresh").disabled = false; }
+  finally { storBusy = false; $("stRefresh").disabled = false; $("spRun").disabled = false; }
 }
 $("stRefresh").addEventListener("click", loadStorage);
+$("spRun").addEventListener("click", loadStorage);
 
 api("/api/admin/me").then(showApp).catch(showLogin);
 
@@ -1297,11 +1342,57 @@ function paintAudit(items) {
   });
 }
 
+/* ---- بطل نظرة عامة: درجة صحة الموقع + أهم ما يحتاج تدخّل + اختصارات ---- */
+function healthOf(ov) {
+  const n = Math.max(1, ov.totals.phones), q = Object.fromEntries(ov.quality.map((g) => [g.id, g.count]));
+  const parts = [
+    ["حداثة الأسعار", 100 - Math.min(100, ((q.stale || 0) / n) * 130), 35],
+    ["اكتمال المواصفات", 100 - Math.min(100, (((q.noCpu || 0) + (q.unknownCpu || 0) + (q.noCamera || 0)) / (n * 3)) * 130), 30],
+    ["الصور والمصادر", 100 - Math.min(100, (((q.noImage || 0) + (q.noUrl || 0)) / (n * 2)) * 110), 20],
+    ["البلاغات", Math.max(0, 100 - ov.totals.openReports * 20), 15],
+  ];
+  const score = Math.round(parts.reduce((a, [, v, w]) => a + v * w, 0) / 100);
+  return { score: ov.totals.phones ? score : 0, parts: parts.map(([l, v]) => [l, Math.round(v)]) };
+}
+function paintHero(ov) {
+  const box = $("ovHero"), h = healthOf(ov), cls = h.score >= 80 ? "good" : h.score >= 55 ? "ok" : "bad";
+  box.className = "ov-hero " + cls;
+  box.replaceChildren();
+  const R = 52, C = 2 * Math.PI * R;
+  const svg = svgEl("svg", { viewBox: "0 0 120 120", role: "img", "aria-label": "درجة صحة الموقع " + h.score + " من 100" }, "ov-ring");
+  svg.append(svgEl("circle", { cx: 60, cy: 60, r: R }, "trk"), svgEl("circle", { cx: 60, cy: 60, r: R, "stroke-dasharray": C, "stroke-dashoffset": C, transform: "rotate(-90 60 60)" }, "val"));
+  const t = svgEl("text", { x: 60, y: 66, "text-anchor": "middle" }, "num"); t.textContent = h.score; svg.appendChild(t);
+  requestAnimationFrame(() => svg.querySelector(".val").setAttribute("stroke-dashoffset", C * (1 - h.score / 100)));
+  const body = el("div", undefined, "ov-body");
+  const worst = h.parts.reduce((m, p) => (p[1] < m[1] ? p : m));
+  const head = h.score >= 80 ? "الموقع في حالة ممتازة" : h.score >= 55 ? "الموقع كويس لكن فيه حاجات تتحسّن" : "الموقع محتاج مراجعة دلوقتي";
+  body.append(el("small", "صحة الموقع", "ov-eyebrow"), el("h2", head), el("p", worst[1] < 90 ? "أضعف نقطة: " + worst[0] + " (" + worst[1] + "%). ابدأ بيها تكسب أكبر تحسّن." : "كل المحاور فوق 90%. كمّل بتحديث الأسعار باستمرار.", "lead"));
+  const bars = el("div", undefined, "ov-bars");
+  h.parts.forEach(([l, v]) => {
+    const r = el("div", undefined, "ov-bar " + (v >= 80 ? "good" : v >= 55 ? "ok" : "bad")), tr = el("u", undefined, "an-track"), f = el("i");
+    f.style.setProperty("--w", Math.max(3, v) + "%"); tr.appendChild(f);
+    r.append(el("span", l), tr, el("b", v + "%"));
+    bars.appendChild(r);
+  });
+  box.append(svg, body, bars);
+  const acts = $("ovActions");
+  acts.replaceChildren();
+  const q = Object.fromEntries(ov.quality.map((g) => [g.id, g.count]));
+  [["رفع أسعار جديدة", "upload", "upload"], ["إضافة موبايل", "plus", "phones", () => $("addPhone").click()],
+   [q.stale ? q.stale + " سعر قديم يحتاج تحديث" : "كل الأسعار محدّثة", "clock", "phones"],
+   [ov.totals.openReports ? ov.totals.openReports + " بلاغ مفتوح" : "فحص سرعة الموقع", "flag", ov.totals.openReports ? "reports" : "storage", ov.totals.openReports ? null : () => setTimeout(loadStorage, 50)]]
+    .forEach(([label, ic, tab, fn]) => {
+      const b = el("button", " " + label, "ov-act"); b.type = "button"; b.prepend(ico(ic === "upload" ? "up" : ic));
+      b.addEventListener("click", () => { showTab(tab); if (fn) fn(); });
+      acts.appendChild(b);
+    });
+}
+
 async function loadOverview() {
   try {
     const [ov, an] = await Promise.all([api("/api/admin/overview"), api("/api/admin/analytics?days=" + anDays)]);
     ovData = ov;
-    paintQuality(ov.quality); paintWeek(ov); paintAudit(ov.audit);
+    paintHero(ov); paintQuality(ov.quality); paintWeek(ov); paintAudit(ov.audit);
     paintAnalytics(an);
   } catch { $("anSub").textContent = "تعذّر تحميل الإحصائيات، جرّب تاني."; }
 }

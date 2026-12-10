@@ -774,6 +774,15 @@ const META_ITEMS = {
   "meta:lastUpload": { id: "lastUpload", label: "سجل آخر رفع للأسعار", type: "meta" },
 };
 const BSON_SIZE = { $bsonSize: "$$ROOT" };
+// مراقبة تأخّر حلقة الأحداث (علامة إن السيرفر مشغول): بنحتفظ بأعلى تأخّر في آخر دقيقتين
+const lagLog = [];
+let lagLast = Date.now();
+setInterval(() => {
+  const now = Date.now();
+  lagLog.push([now, Math.max(0, now - lagLast - 500)]);
+  lagLast = now;
+  while (lagLog.length && now - lagLog[0][0] > 120000) lagLog.shift();
+}, 500).unref();
 
 app.get("/api/admin/storage", requireAdmin, async (req, res, next) => {
   try {
@@ -822,7 +831,10 @@ app.get("/api/admin/storage", requireAdmin, async (req, res, next) => {
         pingAvg: pings.reduce((a, b) => a + b, 0) / pings.length, pingMin: Math.min(...pings), pingMax: Math.max(...pings),
         queryMs, payloadBytes, phonesCount: pub.length,
       },
-      server: { uptimeSec: Math.round(process.uptime()), rssBytes: mem.rss, heapBytes: mem.heapUsed, node: process.version },
+      server: {
+        uptimeSec: Math.round(process.uptime()), rssBytes: mem.rss, heapBytes: mem.heapUsed, heapTotal: mem.heapTotal, node: process.version,
+        lagMs: Math.round(Math.max(0, ...lagLog.map((x) => x[1]))), load1: require("os").loadavg()[0], cpus: require("os").cpus().length || 1,
+      },
       totals: { phones: sum("phone"), media: sum("media"), meta: sum("meta") },
       items,
     });
