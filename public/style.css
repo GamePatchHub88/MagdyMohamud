@@ -604,7 +604,7 @@ html.menu-lock{overflow:hidden}
 .ft .devline{position:relative;z-index:1;margin:0;padding:0 0 22px;text-align:center}
 .ft .devline strong{color:var(--fg)}
 @media(max-width:940px){.ft-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ft .fbrand,.ft .fcol-b{grid-column:1/-1}}
-@media(max-width:520px){.ft-card{padding:34px 20px 6px;border-radius:26px 26px 0 0}.ft-grid{gap:28px 20px}.ft .fbar{flex-direction:column}}
+@media(max-width:520px){.ft-card{padding:34px 20px 6px;border-radius:26px 26px 0 0}.ft-grid{gap:28px 20px}.ft .fbar{flex-direction:column}.ft .fbar .note{flex:none}}
 
 /* ----- تحسينات الثيم ----- */
 :root[data-theme="light"] body{background:radial-gradient(900px 520px at 92% -4%,rgba(238,32,36,.075),transparent 62%),radial-gradient(800px 520px at 2% 38%,rgba(110,80,255,.075),transparent 62%),var(--bg)}
