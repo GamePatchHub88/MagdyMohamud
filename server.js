@@ -784,6 +784,35 @@ setInterval(() => {
   while (lagLog.length && now - lagLog[0][0] > 120000) lagLog.shift();
 }, 500).unref();
 
+/* ---------- أماكن الاستضافة: منطقة Vercel وبلد قاعدة البيانات ---------- */
+const VR = { iad1: ["واشنطن", "US", 38.9, -77], cle1: ["كليفلاند", "US", 41.5, -81.7], sfo1: ["سان فرانسيسكو", "US", 37.8, -122.4], pdx1: ["بورتلاند", "US", 45.5, -122.7],
+  fra1: ["فرانكفورت", "DE", 50.1, 8.7], cdg1: ["باريس", "FR", 48.9, 2.4], lhr1: ["لندن", "GB", 51.5, -0.1], dub1: ["دبلن", "IE", 53.3, -6.3], arn1: ["ستوكهولم", "SE", 59.3, 18.1],
+  dxb1: ["دبي", "AE", 25.2, 55.3], bom1: ["مومباي", "IN", 19.1, 72.9], sin1: ["سنغافورة", "SG", 1.35, 103.8], hkg1: ["هونغ كونغ", "HK", 22.3, 114.2], hnd1: ["طوكيو", "JP", 35.7, 139.7],
+  kix1: ["أوساكا", "JP", 34.7, 135.5], icn1: ["سول", "KR", 37.6, 127], syd1: ["سيدني", "AU", -33.9, 151.2], gru1: ["ساو باولو", "BR", -23.5, -46.6], cpt1: ["كيب تاون", "ZA", -33.9, 18.4] };
+const kmBetween = (a, b, c, d) => { const r = (x) => (x * Math.PI) / 180, h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return Math.round(12742 * Math.asin(Math.sqrt(h))); };
+let locCache = null;
+app.get("/api/admin/locations", requireAdmin, async (req, res, next) => {
+  try {
+    const you = String(req.headers["x-vercel-ip-country"] || "").toUpperCase().slice(0, 2) || null;
+    if (locCache && Date.now() - locCache.at < 6 * 36e5) return res.json({ ...locCache.body, you });
+    const code = process.env.VERCEL_REGION || process.env.FLY_REGION || "", vr = VR[code];
+    const server = { platform: process.env.VERCEL ? "Vercel" : process.env.FLY_REGION ? "Fly.io" : process.env.RENDER ? "Render" : "محلي / استضافة أخرى", region: code, city: vr?.[0] || "", country: vr?.[1] || "", lat: vr?.[2] ?? null, lon: vr?.[3] ?? null };
+    let db = null;
+    try {
+      const h = await dbh.admin().command({ hello: 1 });
+      const { address } = await require("dns").promises.lookup(String(h.me || "").split(":")[0]);
+      const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 4000);
+      const j = await (await fetch("https://ipwho.is/" + address, { signal: ctl.signal })).json();
+      clearTimeout(tm);
+      if (j.success) db = { country: j.country_code, city: j.city || "", org: j.connection?.org || j.connection?.isp || "", lat: j.latitude, lon: j.longitude };
+    } catch { /* تحديد المكان اختياري: ممكن الاستضافة تمنع الطلب الخارجي */ }
+    const km = server.lat != null && db?.lat != null ? kmBetween(server.lat, server.lon, db.lat, db.lon) : null;
+    const body = { server, db, km };
+    locCache = { at: Date.now(), body };
+    res.json({ ...body, you });
+  } catch (e) { next(e); }
+});
+
 app.get("/api/admin/storage", requireAdmin, async (req, res, next) => {
   try {
     // سرعة الاتصال بالقاعدة: 3 قياسات

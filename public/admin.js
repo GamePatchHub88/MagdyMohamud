@@ -673,12 +673,37 @@ function paintSpeed() {
   $("spTips").replaceChildren(...tips.map((t) => el("li", t)));
 }
 
+/* ---- أماكن الاستضافة: منطقة Vercel وبلد القاعدة ---- */
+let locData = null;
+const cName = (c) => { try { return c ? new Intl.DisplayNames(["ar"], { type: "region" }).of(c) : ""; } catch { return c || ""; } };
+const place = (o) => (o ? [o.city, cName(o.country)].filter(Boolean).join("، ") : "") || "غير معروف";
+async function loadLoc() {
+  try { locData = await api("/api/admin/locations"); } catch { return; }
+  const d = locData, sv = d.server, grid = $("locGrid");
+  const verdict = d.km == null ? "" : d.km < 1500 ? "قريبين: ممتاز" : d.km < 4000 ? "مسافة متوسطة" : "بعيدين: ده بيبطّئ الموقع";
+  const cls = d.km == null ? "" : d.km < 1500 ? "good" : d.km < 4000 ? "ok" : "bad";
+  grid.replaceChildren(
+    metric(sv.platform, place(sv), sv.region ? "المنطقة: " + sv.region : "المنطقة مش معروفة (متغير VERCEL_REGION غير موجود)"),
+    metric("قاعدة البيانات", place(d.db), d.db ? (d.db.org || "") : "تعذّر تحديد المكان من الاستضافة"),
+    metric("المسافة بينهم", d.km == null ? "—" : fmt(d.km) + " كم", verdict),
+    metric("بلدك أنت", cName(d.you) || "غير معروف", "من اتصالك الحالي"),
+  );
+  const m = grid.children[2]; if (cls) m.classList.add(cls);
+  $("locSub").textContent = d.km == null ? "مكان السيرفر أو القاعدة غير محدد" : verdict;
+  const s = $("ovLoc");
+  s.replaceChildren();
+  [["السيرفر", place(sv)], ["القاعدة", place(d.db)], ["المسافة", d.km == null ? "—" : fmt(d.km) + " كم"]].forEach(([k, v]) => { const p = el("span", undefined, "loc-pill"); p.append(el("small", k), el("b", v)); s.appendChild(p); });
+  if (cls === "bad") s.appendChild(el("span", "بُعد كبير بين السيرفر والقاعدة", "pill bad"));
+}
+
 /* ---- تشخيص سبب البطء: بيربط القياسات ببعض ويطلّع السبب الأرجح وحله ---- */
 function diagnose() {
   const s = stor.speed, sv = stor.server, out = [];
   const add = (level, title, why, fix, w) => out.push({ level, title, why, fix, w });
   const perPhone = s.phonesCount ? s.payloadBytes / s.phonesCount : 0;
   const netPart = s.queryMs - s.pingAvg;
+  if (locData && locData.km > 3500) add("bad", "السيرفر والقاعدة في بلدين بعيدين", "السيرفر في " + place(locData.server) + " والقاعدة في " + place(locData.db) + " (حوالي " + fmt(locData.km) + " كم)، وكل طلب بيعدّي المسافة دي.", "غيّر منطقة الدوال في Vercel (Settings ← Functions ← Region) لأقرب منطقة للقاعدة، أو انقل القاعدة.", 97);
+  else if (locData && locData.km > 1500) add("warn", "مسافة متوسطة بين السيرفر والقاعدة", "حوالي " + fmt(locData.km) + " كم بين " + place(locData.server) + " و" + place(locData.db) + ".", "لو عايز أسرع، قرّب منطقة السيرفر من القاعدة.", 54);
   if (s.pingAvg > 250) add("bad", "قاعدة البيانات بعيدة عن السيرفر", "كل طلب بياخد " + Math.round(s.pingAvg) + " ms بس للوصول للقاعدة، وده بيتضاعف في كل صفحة.", "انقل القاعدة (Region) لنفس منطقة السيرفر أو أقرب منطقة ليه.", 95);
   else if (s.pingAvg > 80) add("warn", "الاتصال بالقاعدة أبطأ من المثالي", "متوسط " + Math.round(s.pingAvg) + " ms (المثالي أقل من 80).", "اتأكد إن القاعدة والسيرفر في نفس المنطقة.", 55);
   if (s.pingMax > 200 && s.pingMax > s.pingMin * 4) add("warn", "الاتصال بالقاعدة مش ثابت", "أبطأ قياس " + Math.round(s.pingMax) + " ms مقابل " + Math.round(s.pingMin) + " ms لأسرع واحد.", "ده غالبًا ضغط مؤقت على الاستضافة. أعد الفحص بعد دقيقة، ولو استمر فكّر في ترقية خطة القاعدة.", 50);
@@ -796,7 +821,7 @@ async function loadStorage() {
   storBusy = true;
   $("stRefresh").disabled = true; $("spRun").disabled = true; $("stSub").textContent = "بيتحمّل...";
   try {
-    const [d] = await Promise.all([api("/api/admin/storage"), measureClient()]);
+    const [d] = await Promise.all([api("/api/admin/storage"), measureClient(), loadLoc()]);
     stor = d;
     [...itSel].forEach((k) => { if (!d.items.some((i) => i.key === k)) itSel.delete(k); });
     paintUsage(); paintSpeed(); paintDiagnosis(); paintItems();
@@ -1392,7 +1417,7 @@ async function loadOverview() {
   try {
     const [ov, an] = await Promise.all([api("/api/admin/overview"), api("/api/admin/analytics?days=" + anDays)]);
     ovData = ov;
-    paintHero(ov); paintQuality(ov.quality); paintWeek(ov); paintAudit(ov.audit);
+    loadLoc(); paintHero(ov); paintQuality(ov.quality); paintWeek(ov); paintAudit(ov.audit);
     paintAnalytics(an); paintSmart();
   } catch { $("anSub").textContent = "تعذّر تحميل الإحصائيات، جرّب تاني."; }
 }

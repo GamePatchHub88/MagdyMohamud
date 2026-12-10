@@ -106,6 +106,7 @@
     <section class="a-panel" id="p-overview" role="tabpanel">
       <div class="ov-hero" id="ovHero" aria-live="polite"></div>
       <div class="ov-actions" id="ovActions" role="group" aria-label="اختصارات سريعة"></div>
+      <div class="loc-strip" id="ovLoc"></div>
       <div class="a-stats" id="ovStats"></div>
 
       <div class="a-card">
@@ -270,6 +271,14 @@
           <button class="btn ghost small" id="stRefresh" type="button">تحديث القياس</button>
         </div>
         <div id="stUsage"></div>
+      </div>
+
+      <div class="a-card">
+        <div class="a-head">
+          <div><h2>أماكن الاستضافة</h2><span class="summary" id="locSub">بيتحمّل...</span></div>
+        </div>
+        <div class="a-metrics loc-grid" id="locGrid"></div>
+        <p class="lead an-note">مكان القاعدة بيتحدد من عنوان الـ IP الخاص بيها، فهو تقريبي لمزوّدي السحابة (غالبًا دقيق على مستوى البلد). كل ما المسافة بين السيرفر والقاعدة قلّت، الموقع بقى أسرع.</p>
       </div>
 
       <div class="a-card">

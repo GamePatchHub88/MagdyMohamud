@@ -455,3 +455,10 @@ legend{font:700 .88rem var(--font-display);padding:0 8px;color:var(--accent-t)}
 .cp-row{display:flex;justify-content:space-between;gap:12px;align-items:center;border:0;background:transparent;color:inherit;font:inherit;text-align:start;padding:11px 14px;border-radius:10px;cursor:pointer}
 .cp-row small{color:var(--muted)}.cp-row.on,.cp-row:hover{background:var(--accent-soft);color:var(--accent-t)}
 .cp-hint{margin:0;padding:10px 16px;border-top:1px solid var(--line);color:var(--muted);font-size:.78rem}
+
+/* ===== أماكن الاستضافة ===== */
+.loc-grid .metric b{direction:rtl;font-size:1.15rem}
+.loc-strip{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.loc-strip:empty{display:none}
+.loc-pill{display:inline-flex;align-items:baseline;gap:8px;padding:8px 14px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:.86rem}
+.loc-pill small{color:var(--muted)}
