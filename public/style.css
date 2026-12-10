@@ -696,3 +696,9 @@ input[type=range]:focus-visible{outline:2px solid var(--accent-t);outline-offset
 .cta-tags{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
 .cta-tags li{display:inline-flex;align-items:center;gap:7px;padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.18);border:1px solid rgba(255,255,255,.22);font-size:.86rem;font-weight:500}
 @media(max-width:520px){.cta-card{padding:44px 20px;border-radius:28px}.cta .cta-btn{width:100%}}
+
+/* تنبيه دقة الأسعار فوق البحث */
+.price-note{display:flex;align-items:flex-start;gap:12px;margin-bottom:28px;padding:14px 18px;border-radius:14px;background:var(--warn-soft);border:1px solid var(--warn);line-height:1.8}
+.price-note svg{flex:none;width:24px;height:24px;margin-top:3px;color:var(--warn)}
+.price-note p{margin:0}
+.price-note strong{display:block;color:var(--warn)}
