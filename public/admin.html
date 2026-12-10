@@ -341,6 +341,20 @@
     <!-- ========== الموقع ========== -->
     <section class="a-panel" id="p-site" role="tabpanel" hidden>
       <div class="a-card">
+        <h2>رسالة التنبيه ولون الموقع</h2>
+        <p class="lead">الرسالة بتظهر فوق «دوّر بميزانيتك». التغيير بيظهر للزوار خلال دقيقة تقريبًا.</p>
+        <div class="field"><label for="apTitle">عنوان الرسالة</label><input id="apTitle" type="text" maxlength="120" autocomplete="off"></div>
+        <div class="field"><label for="apText">نص الرسالة</label><textarea id="apText" rows="3" maxlength="400"></textarea></div>
+        <label class="check check-row"><input type="checkbox" id="apOn"><span>إظهار الرسالة</span></label>
+        <div class="field"><label for="apColor">لون الموقع الرئيسي</label><input id="apColor" type="color" value="#ee2024"></div>
+        <div class="btns">
+          <button class="btn" id="apSave" type="button" disabled>حفظ</button>
+          <button class="btn ghost" id="apRed" type="button">اللون الأحمر الافتراضي</button>
+        </div>
+        <div class="msg" id="apMsg" hidden></div>
+      </div>
+
+      <div class="a-card">
         <h2>صاحب الموقع</h2>
         <p class="lead">الاسم والصورة بيظهروا على شاشة الهاتف في أول الموقع وفي الأسفل. الصورة JPG أو PNG أو WebP، وبتتصغّر تلقائيًا قبل الرفع.</p>
         <div class="owner-edit">
@@ -631,7 +645,7 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <script src="/lightbox.js?v=1"></script>
-<script src="/admin.js?v=11"></script>
+<script src="/admin.js?v=12"></script>
 <script src="/chat-core.js?v=2"></script>
 <script src="/admin-chat.js?v=2"></script>
 <script src="/admin-notify.js?v=2"></script>

@@ -11,6 +11,7 @@ const { validatePhoneEdit } = require("./lib/phoneEdit");
 const seo = require("./lib/seo");
 const history = require("./lib/history");
 const maint = require("./lib/maintenance");
+const appearance = require("./lib/appearance");
 const { validateReport, createLimiter, REASONS } = require("./lib/reports");
 const bulk = require("./lib/bulk");
 const analytics = require("./lib/analytics");
@@ -549,6 +550,7 @@ const AUDIT_LABELS = [
   ["PUT", /^\/password$/, "تغيير كلمة سر المدير"],
   ["POST", /^\/password\/reset$/, "الرجوع لكلمة السر الاحتياطية"],
   ["POST", /^\/logout-all$/, "خروج من كل الأجهزة"],
+  ["PUT", /^\/appearance$/, () => "تعديل رسالة التنبيه ولون الموقع"],
   ["PUT", /^\/maintenance$/, (req) => (req.body?.on ? "تشغيل وضع الصيانة (الموقع متوقف للزوار)" : "حفظ إعدادات الصيانة (الموقع شغّال)")],
   ["POST", /^\/upload$/, (req) => (req.body?.dry === "1" ? null : "رفع ملف أسعار: " + (req.file?.originalname || ""))],
   ["POST", /^\/phones$/, (req) => "إضافة موبايل: " + String(req.body?.name || "")],
@@ -1119,15 +1121,45 @@ async function seoSettings() {
   return v;
 }
 
+/* ---------- مظهر الموقع: رسالة التنبيه + اللون الرئيسي ---------- */
+let lookCache = { at: 0, v: null };
+async function lookSettings() {
+  if (lookCache.v && Date.now() - lookCache.at < 15000) return lookCache.v;
+  const v = appearance.fromDoc(await meta.findOne({ _id: "appearance" }));
+  lookCache = { at: Date.now(), v };
+  return v;
+}
+app.get("/brand.css", async (req, res) => {
+  let css = "";
+  try { await getDb(); css = appearance.brandCss((await lookSettings()).color); } catch { /* الافتراضي */ }
+  res.set("Cache-Control", "public, max-age=0, s-maxage=30").type("css").send(css);
+});
+app.get("/api/admin/appearance", requireAdmin, async (req, res, next) => {
+  try {
+    lookCache.v = null;
+    res.json({ ...(await lookSettings()), defaults: appearance.DEFAULTS });
+  } catch (e) { next(e); }
+});
+app.put("/api/admin/appearance", requireAdmin, async (req, res, next) => {
+  try {
+    const r = appearance.validate(req.body);
+    if (r.error) return res.status(400).json({ error: r.error });
+    await meta.updateOne({ _id: "appearance" }, { $set: r.value }, { upsert: true });
+    lookCache.v = null;
+    res.json({ ok: true, ...r.value });
+  } catch (e) { next(e); }
+});
+
 // الصفحة الرئيسية: بنملا __SITE__ وإعدادات السيو والروابط الداخلية قبل ما تتبعت
 let indexHtml = null;
 app.get(["/", "/index.html"], async (req, res, next) => {
   try {
     if (indexHtml === null) indexHtml = fs.readFileSync(path.join(__dirname, "public", "index.html"), "utf8");
-    let cfg = SEO_DEFAULTS, links = "";
+    let cfg = SEO_DEFAULTS, links = "", look = appearance.DEFAULTS;
     try {
       await getDb();
       cfg = await seoSettings();
+      look = await lookSettings();
       links = seo.homeLinks((await publicPhones()).list);
     } catch { /* لو القاعدة وقعت نعرض الصفحة بالافتراضي */ }
     const o = siteOrigin(req);
@@ -1138,8 +1170,9 @@ app.get(["/", "/index.html"], async (req, res, next) => {
       .replace(/__SEO_KEYWORDS__/g, () => seo.esc(cfg.keywords))
       .replace(/__SEO_IMAGE__/g, () => seo.esc(img))
       .replace("<!--SEO_LINKS-->", () => links)
+      .replace("<!--PRICE_NOTE-->", () => appearance.noteHtml(look))
       .replace(/__SITE__/g, () => o);
-    res.set("Cache-Control", "public, max-age=0, s-maxage=300, stale-while-revalidate=86400").type("html").send(html);
+    res.set("Cache-Control", "public, max-age=0, s-maxage=30, stale-while-revalidate=60").type("html").send(html);
   } catch (e) { next(e); }
 });
 
@@ -1175,13 +1208,13 @@ app.get("/api/admin/banner", requireAdmin, async (req, res, next) => {
 });
 app.get("/api/admin/backup.json", requireAdmin, async (req, res, next) => {
   try {
-    const [list, owner, seoDoc, banner, last, maintDoc, featDoc] = await Promise.all([
+    const [list, owner, seoDoc, banner, last, maintDoc, featDoc, lookDoc] = await Promise.all([
       phones.find({}, { projection: { _id: 0, key: 0, uploadId: 0 } }).limit(5000).toArray(),
-      meta.findOne({ _id: "owner" }), meta.findOne({ _id: "seo" }), meta.findOne({ _id: "banner" }), meta.findOne({ _id: "lastUpload" }), meta.findOne({ _id: "maintenance" }), meta.findOne({ _id: "featured" }),
+      meta.findOne({ _id: "owner" }), meta.findOne({ _id: "seo" }), meta.findOne({ _id: "banner" }), meta.findOne({ _id: "lastUpload" }), meta.findOne({ _id: "maintenance" }), meta.findOne({ _id: "featured" }), meta.findOne({ _id: "appearance" }),
     ]);
     const strip = (d) => (d ? Object.fromEntries(Object.entries(d).filter(([k]) => k !== "_id")) : null);
     res.setHeader("Content-Disposition", `attachment; filename="backup-${new Date().toISOString().slice(0, 10)}.json"`);
-    res.json({ exportedAt: new Date(), phones: list, owner: strip(owner), seo: strip(seoDoc), banner: strip(banner), maintenance: strip(maintDoc), featured: strip(featDoc), lastUpload: strip(last) });
+    res.json({ exportedAt: new Date(), phones: list, owner: strip(owner), seo: strip(seoDoc), banner: strip(banner), maintenance: strip(maintDoc), featured: strip(featDoc), appearance: strip(lookDoc), lastUpload: strip(last) });
   } catch (e) { next(e); }
 });
 

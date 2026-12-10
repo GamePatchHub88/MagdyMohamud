@@ -62,6 +62,26 @@ $("cfNo").addEventListener("click", () => $("confirmDlg").close("no"));
   $(id).addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 });
 
+/* ---------- رسالة التنبيه ولون الموقع ---------- */
+function apSay(text) { const m = $("apMsg"); m.textContent = text; m.hidden = !text; }
+async function loadAppearance() {
+  $("apSave").disabled = true; // ما نحفظش قبل ما القيم الحالية توصل
+  apSay("");
+  try {
+    const a = await api("/api/admin/appearance");
+    $("apTitle").value = a.noteTitle; $("apText").value = a.noteText;
+    $("apOn").checked = a.noteOn; $("apColor").value = a.color;
+    $("apSave").disabled = false;
+  } catch (e) { apSay(e.message); }
+}
+$("apRed").addEventListener("click", () => { $("apColor").value = "#ee2024"; apSay("اضغط «حفظ» لتطبيق اللون"); });
+$("apSave").addEventListener("click", async () => {
+  try {
+    await api("/api/admin/appearance", jsonOpts("PUT", { noteTitle: $("apTitle").value, noteText: $("apText").value, noteOn: $("apOn").checked, color: $("apColor").value }));
+    apSay("اتحفظ ✓");
+  } catch (e) { apSay(e.message); }
+});
+
 /* ---------- الدخول والتبويبات ---------- */
 const TABS = ["overview", "phones", "upload", "storage", "site", "reports", "messages", "settings"];
 function showTab(name, keepScroll) {
@@ -74,7 +94,7 @@ function showTab(name, keepScroll) {
   syncMore(name);
   if (name === "overview") loadOverview();
   if (name === "upload") loadBulkLast();
-  if (name === "site") loadFeatured();
+  if (name === "site") { loadFeatured(); loadAppearance(); }
   if (name === "storage") loadStorage();
   if (name === "settings") loadSettings();
   if (name === "reports") loadReports();
