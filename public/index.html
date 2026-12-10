@@ -112,8 +112,8 @@
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;700&display=swap"></noscript>
 <link rel="preload" href="/api/phones" as="fetch" crossorigin>
 <link rel="preload" href="/api/site" as="fetch" crossorigin>
-<link rel="stylesheet" href="/style.css?v=8">
-<link rel="stylesheet" href="/features.css?v=1">
+<link rel="stylesheet" href="/style.css?v=9">
+<link rel="stylesheet" href="/features.css?v=2">
 <script src="/theme.js?v=2"></script>
 </head>
 <body>
@@ -240,6 +240,13 @@
           <input id="slider" type="range" min="5000" max="150000" step="500" value="20000" aria-label="اختر الميزانية بالسحب">
         </div>
         <div class="field">
+          <span class="lbl">هتستخدمه في إيه؟</span>
+          <div class="chips" id="usage" role="group" aria-label="الاستخدام">
+            <button class="chip" data-u="best" type="button" aria-pressed="true">⚖️ متوازن</button>
+            <button class="chip" data-u="gaming" type="button" aria-pressed="false">🎮 ألعاب</button>
+            <button class="chip" data-u="camera" type="button" aria-pressed="false">📷 تصوير</button>
+            <button class="chip" data-u="value" type="button" aria-pressed="false">💰 أحسن قيمة</button>
+          </div>
           <span class="lbl">فلاتر</span>
           <div class="chips" id="flt">
             <button class="chip" data-k="g5" type="button" aria-pressed="false">5G فقط</button>
@@ -247,7 +254,10 @@
             <button class="chip" id="favChip" data-k="fav" type="button" aria-pressed="false">♥ المفضلة</button>
             <button class="chip drop-chip" id="dropChip" data-k="drop" type="button" aria-pressed="false" hidden>📉 نزل سعرها</button>
           </div>
-          <button class="chip reset" id="resetFlt" type="button">مسح الفلاتر</button>
+          <div class="chips flt-tools">
+            <button class="chip reset" id="resetFlt" type="button">مسح الفلاتر</button>
+            <button class="chip" id="shareSearch" type="button" title="انسخ رابط بنفس الميزانية والفلاتر وابعته لأي حد">🔗 شارك بحثك</button>
+          </div>
           <div class="row">
             <div class="field"><label for="brand">الشركة</label><select id="brand"><option value="">كل الشركات</option></select></div>
             <div class="field"><label for="min">أقل سعر يظهر</label>
@@ -260,6 +270,9 @@
             <div class="field"><label for="sort">ترتيب النتائج</label>
               <select id="sort">
                 <option value="best" selected>الأفضل تقييمًا</option>
+                <option value="gaming">الأقوى أداءً (ألعاب)</option>
+                <option value="camera">الأعلى كاميرا</option>
+                <option value="value">أحسن قيمة مقابل السعر</option>
                 <option value="price-asc">الأرخص أولًا</option>
                 <option value="price-desc">الأغلى أولًا</option>
                 <option value="ram">الأعلى رامًا</option>
@@ -270,6 +283,8 @@
         </div>
       </div>
 
+      <section class="featured" id="featuredBox" aria-label="اختيار صاحب الموقع" hidden></section>
+      <div class="alerts" id="alertBox" role="status" hidden></div>
       <div class="summary" id="summary" aria-live="polite">جارٍ تحميل الأسعار…</div>
       <ol class="list" id="results"></ol>
       <button class="btn ghost more-res" id="moreRes" type="button" hidden></button>
@@ -413,8 +428,8 @@
 <div class="pub-toast" id="pubToast" role="status" aria-live="polite" hidden></div>
 
 <script src="/lightbox.js?v=1"></script>
-<script src="/app.js?v=8"></script>
-<script src="/features.js?v=1"></script>
+<script src="/app.js?v=9"></script>
+<script src="/features.js?v=2"></script>
 <script src="/nav.js?v=1" defer></script>
 </body>
 </html>

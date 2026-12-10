@@ -249,10 +249,23 @@ textarea:focus{border-color:var(--accent-t);outline:0;box-shadow:0 0 0 4px var(-
 .card:hover{translate:0 -5px;border-color:var(--line-strong);box-shadow:0 22px 40px -24px var(--glow)}
 .card.enter{animation:cardIn .6s calc(var(--i,0) * 60ms) var(--ease) both}
 .card.top{border-color:transparent;background:linear-gradient(var(--surface),var(--surface)) padding-box,var(--grad) border-box;box-shadow:0 20px 44px -26px var(--glow)}
-.head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
-.name{font:600 1.05rem var(--font-display);margin:0;overflow-wrap:anywhere}
+/* رأس الكارت: الصورة + الاسم في صف، والسعر في صف تحتهم. قبل كده السعر كان جنب الاسم فالاسم كان بيتضغط وينزل على 4-5 سطور في الهاتف */
+.head{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"pic hl" "price price";align-items:center;gap:12px 14px}
+.head .pic{grid-area:pic}
+.head .hl{grid-area:hl;min-width:0}
+.head .price{grid-area:price;display:flex;align-items:baseline;gap:6px;padding:8px 14px;background:var(--surface-2);border-radius:12px}
+.head .price::before{content:"السعر";margin-inline-end:auto;font:500 .82rem var(--font-body);color:var(--muted)}
+.name{font:600 1.05rem/1.5 var(--font-display);margin:0;overflow-wrap:break-word;text-wrap:balance}
 .name{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.name .nm{flex:0 1 auto;min-width:0;unicode-bidi:plaintext;text-align:right} /* اسم إنجليزي في صفحة عربية: كل سطر يتقرا بالترتيب الصح */
 .name .badge{margin-inline-start:0;flex:none}
+.badge.val{background:var(--ok-soft);color:var(--ok)}
+@media(max-width:520px){
+  .card{padding:16px}
+  .pic{width:68px;height:68px;border-radius:14px}
+  .head{gap:10px 12px}
+  .name{font-size:1rem}
+}
 .brand{color:var(--muted);font-size:.85rem}
 .price{font:700 1.3rem var(--font-display);font-variant-numeric:tabular-nums;white-space:nowrap}
 .price small{font:400 .8rem var(--font-body);color:var(--muted)}

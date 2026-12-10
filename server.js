@@ -11,6 +11,8 @@ const { validatePhoneEdit } = require("./lib/phoneEdit");
 const seo = require("./lib/seo");
 const maint = require("./lib/maintenance");
 const { validateReport, createLimiter, REASONS } = require("./lib/reports");
+const bulk = require("./lib/bulk");
+const analytics = require("./lib/analytics");
 
 const {
   MONGODB_URI,
@@ -210,7 +212,7 @@ app.post("/api/admin/logout-all", requireAdmin, async (req, res, next) => {
 });
 
 /* ---------- قاعدة البيانات ---------- */
-let phones, meta, dbh, priceHistory, reports;
+let phones, meta, dbh, priceHistory, reports, stats;
 let dbReady = null;
 let idxReady = Promise.resolve();
 // اتصال كسول ومُخزَّن: على Vercel كل instance بيتصل مرة واحدة ويعيد استخدامه
@@ -225,6 +227,7 @@ function getDb() {
       meta = db.collection("meta");
       priceHistory = db.collection("priceHistory");
       reports = db.collection("reports");
+      stats = db.collection("analytics");
       // الفهارس بتتعمل مرة في الخلفية: مش لازم الزوار يستنوها (كانت بتأخّر أول طلب بعد كل تشغيل بارد)
       idxReady = Promise.all([
         phones.createIndex({ key: 1 }, { unique: true }),
@@ -234,6 +237,7 @@ function getDb() {
         priceHistory.createIndex({ at: 1 }, { expireAfterSeconds: 400 * 86400 }),
         reports.createIndex({ status: 1, at: -1 }),
         reports.createIndex({ doneAt: 1 }, { expireAfterSeconds: 90 * 86400 }),
+        stats.createIndex({ at: 1 }, { expireAfterSeconds: 200 * 86400 }), // إحصائيات الزوار اليومية
       ]).catch((e) => console.error("createIndex:", e.message));
     })().catch((e) => { dbReady = null; throw e; });
   }
@@ -332,29 +336,19 @@ app.get("/api/phones", async (req, res, next) => {
 });
 
 /* ---------- لوحة المدير ---------- */
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024, files: 1 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
 
 app.post("/api/admin/upload", requireAdmin, upload.single("file"), async (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ error: "اختار ملف الأول" });
-    // ملف مضغوط gzip (الواجهة بتضغطه قبل الرفع): نفك الضغط بحد أقصى 50 ميجا
-    if (req.file.buffer[0] === 0x1f && req.file.buffer[1] === 0x8b) {
-      try { req.file.buffer = require("zlib").gunzipSync(req.file.buffer, { maxOutputLength: 50 * 1024 * 1024 }); }
-      catch { return res.status(400).json({ error: "الملف أكبر من 50 ميجا بعد فك الضغط أو تالف" }); }
-    }
     const mode = req.body.mode === "replace" ? "replace" : "merge";
     const dry = req.body.dry === "1";
-    // رفع على قطع: الواجهة بتبعت الملف على أجزاء صغيرة وكل جزء بيتحفظ فورًا (part=1)، والاستبدال/السجل بيتنفذوا في /upload-finish
-    const part = req.body.part === "1";
-    if (part && !/^[a-f0-9]{24}$/.test(req.body.uploadId || "")) return res.status(400).json({ error: "معرّف الرفع غير صالح" });
-    const lineOffset = part ? Math.max(0, parseInt(req.body.lineOffset, 10) || 0) : 0;
     const today = new Date().toISOString().slice(0, 10);
     let parsed;
     try { parsed = parseFile(req.file.buffer, req.file.originalname, today); }
     catch (e) { return res.status(400).json({ error: e.message }); }
     const { rows, rejected } = parsed;
-    if (lineOffset) rejected.forEach((x) => { x.line += lineOffset; });
-    if (!rows.length) return res.status(400).json({ error: "مفيش ولا صف صالح في الملف", rejected: rejected.slice(0, 50), rejectedCount: rejected.length });
+    if (!rows.length) return res.status(400).json({ error: "مفيش ولا صف صالح في الملف", rejected: rejected.slice(0, 50) });
 
     // لو نفس الموبايل مكرر في الملف، نعتمد آخر سطر
     const byKey = new Map();
@@ -365,7 +359,7 @@ app.post("/api/admin/upload", requireAdmin, upload.single("file"), async (req, r
     const existing = new Set(prevPrice.keys());
     const added = unique.filter(([k]) => !existing.has(k)).length;
     const updated = unique.length - added;
-    const toRemove = mode === "replace" && !part ? [...existing].filter((k) => !byKey.has(k)).length : 0;
+    const toRemove = mode === "replace" ? [...existing].filter((k) => !byKey.has(k)).length : 0;
     // تغيّر الأسعار: الموبايلات الموجودة وسعرها اتغيّر (نزل أو زاد)
     const moved = unique.filter(([k, r]) => existing.has(k) && prevPrice.get(k) !== r.price);
     const priceDrops = moved.filter(([k, r]) => r.price < prevPrice.get(k)).length;
@@ -375,7 +369,7 @@ app.post("/api/admin/upload", requireAdmin, upload.single("file"), async (req, r
     };
     if (dry) return res.json({ dry: true, ...summary });
 
-    const uploadId = part ? req.body.uploadId : new ObjectId().toString();
+    const uploadId = new ObjectId().toString();
     const now = new Date();
     await phones.bulkWrite(
       unique.map(([key, r]) => {
@@ -391,32 +385,13 @@ app.post("/api/admin/upload", requireAdmin, upload.single("file"), async (req, r
       .filter(([k, r]) => !existing.has(k) || prevPrice.get(k) !== r.price)
       .map(([key, r]) => ({ key, price: r.price, prev: existing.has(key) ? prevPrice.get(key) : null, at: now, src: "upload" }));
     if (hist.length) await priceHistory.insertMany(hist, { ordered: false }).catch((e) => console.error("priceHistory:", e.message));
-    if (!part) {
-      if (mode === "replace") await phones.deleteMany({ uploadId: { $ne: uploadId } });
-      await meta.updateOne(
-        { _id: "lastUpload" },
-        { $set: { at: now, file: req.file.originalname, mode, ...{ total: unique.length } } },
-        { upsert: true }
-      );
-    }
-    res.json({ dry: false, ...summary });
-  } catch (e) { next(e); }
-});
-
-// آخر خطوة في الرفع على قطع: الاستبدال الكامل (حذف اللي مش في الملف) وتسجيل آخر رفع
-app.post("/api/admin/upload-finish", requireAdmin, async (req, res, next) => {
-  try {
-    const b = req.body || {};
-    if (!/^[a-f0-9]{24}$/.test(b.uploadId || "")) return res.status(400).json({ error: "معرّف الرفع غير صالح" });
-    const mode = b.mode === "replace" ? "replace" : "merge";
-    let removed = 0;
-    if (mode === "replace") removed = (await phones.deleteMany({ uploadId: { $ne: b.uploadId } })).deletedCount || 0;
+    if (mode === "replace") await phones.deleteMany({ uploadId: { $ne: uploadId } });
     await meta.updateOne(
       { _id: "lastUpload" },
-      { $set: { at: new Date(), file: String(b.file || "").slice(0, 200), mode, total: Math.max(0, Number(b.total) || 0) } },
+      { $set: { at: now, file: req.file.originalname, mode, ...{ total: unique.length } } },
       { upsert: true }
     );
-    res.json({ ok: true, removed });
+    res.json({ dry: false, ...summary });
   } catch (e) { next(e); }
 });
 
@@ -559,6 +534,229 @@ app.post("/api/admin/reports/delete", requireAdmin, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+/* ---------- سجل نشاط المدير ----------
+   كل عملية تعديل ناجحة من اللوحة بتتسجّل (آخر 40): إيه اللي اتعمل ومتى ومن أنهي IP. بيظهر في «نظرة عامة».
+   التسجيل بأفضل جهد: لو القاعدة رفضته ما بيأثرش على العملية نفسها. */
+const AUDIT_LABELS = [
+  ["PUT", /^\/password$/, "تغيير كلمة سر المدير"],
+  ["POST", /^\/password\/reset$/, "الرجوع لكلمة السر الاحتياطية"],
+  ["POST", /^\/logout-all$/, "خروج من كل الأجهزة"],
+  ["PUT", /^\/maintenance$/, (req) => (req.body?.on ? "تشغيل وضع الصيانة (الموقع متوقف للزوار)" : "حفظ إعدادات الصيانة (الموقع شغّال)")],
+  ["POST", /^\/upload$/, (req) => (req.body?.dry === "1" ? null : "رفع ملف أسعار: " + (req.file?.originalname || ""))],
+  ["POST", /^\/phones$/, (req) => "إضافة موبايل: " + String(req.body?.name || "")],
+  ["PUT", /^\/phones\/[^/]+$/, (req) => "تعديل موبايل: " + String(req.body?.name || "")],
+  ["DELETE", /^\/phones\/[^/]+$/, "حذف موبايل"],
+  ["POST", /^\/items\/delete$/, "حذف عناصر مخزّنة"],
+  ["PUT", /^\/reports\/[^/]+$/, "تحديث حالة بلاغ"],
+  ["POST", /^\/reports\/delete$/, "حذف بلاغات"],
+  ["PUT", /^\/owner$/, "تعديل اسم صاحب الموقع ونبذته"],
+  ["POST", /^\/owner-photo$/, "تغيير صورة صاحب الموقع"],
+  ["DELETE", /^\/owner-photo$/, "حذف صورة صاحب الموقع"],
+  ["POST", /^\/hero-image$/, "تغيير صورة الهاتف في أول الموقع"],
+  ["PUT", /^\/hero-image$/, "تغيير صورة الهاتف في أول الموقع"],
+  ["DELETE", /^\/hero-image$/, "حذف صورة الهاتف في أول الموقع"],
+  ["PUT", /^\/seo$/, "تعديل إعدادات السيو"],
+  ["PUT", /^\/banner$/, "تعديل شريط الإعلان"],
+  ["POST", /^\/bulk-price$/, (req) => (req.body?.dry === true ? null : "تعديل أسعار جماعي بنسبة " + String(req.body?.percent) + "%" + (req.body?.brand ? " (" + String(req.body.brand) + ")" : ""))],
+  ["POST", /^\/bulk-price\/undo$/, "تراجع عن آخر تعديل جماعي للأسعار"],
+  ["PUT", /^\/featured$/, "تغيير «اختيار المدير» في الصفحة الرئيسية"],
+];
+app.use("/api/admin", (req, res, next) => {
+  if (req.method === "GET") return next();
+  const sub = req.path; // لازم نقراه دلوقتي: Express بيرجّع المسار الكامل بعد ما الطلب يعدّي
+  res.on("finish", () => {
+    if (res.statusCode >= 400) return;
+    const hit = AUDIT_LABELS.find(([m, re]) => m === req.method && re.test(sub));
+    if (!hit) return;
+    let what;
+    try { what = typeof hit[2] === "function" ? hit[2](req) : hit[2]; } catch { return; }
+    if (!what) return;
+    meta.updateOne(
+      { _id: "auditLog" },
+      { $push: { items: { $each: [{ at: new Date(), ip: String(req.ip || ""), what: String(what).replace(/\s+/g, " ").trim().slice(0, 140) }], $position: 0, $slice: 40 } } },
+      { upsert: true }
+    ).catch(() => {});
+  });
+  next();
+});
+
+/* ---------- إحصائيات الزوار (عدّادات مجمّعة بدون أي بيانات شخصية) ----------
+   الواجهة بتبعت أحداث صغيرة (زيارة، بحث بميزانية، مقارنة، مفضلة...) وبتتجمّع في مستند لكل يوم.
+   ما بنخزّنش IP ولا أي معرّف للزائر، والمستندات بتتمسح تلقائيًا بعد 200 يوم. الواجهة بتتجاهل المتصفحات اللي مفعّلة «Do Not Track». */
+const trackLimiter = createLimiter(150, 3600 * 1000);
+app.post("/api/track", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    if (!trackLimiter(ipHash(req.ip))) return res.status(204).end();
+    const body = req.body || {};
+    let byKey = null;
+    if (["cmp", "fav", "share", "alert"].includes(body.t)) byKey = new Map((await publicPhones()).list.map((p) => [keyOf(p), p]));
+    const u = analytics.eventUpdate(body, (k) => (byKey ? byKey.get(k) : null));
+    if (!u) return res.status(204).end();
+    const upd = { $inc: u.inc, $setOnInsert: { at: new Date() } };
+    if (Object.keys(u.set).length) upd.$set = u.set;
+    await stats.updateOne({ _id: analytics.dayKey() }, upd, { upsert: true });
+  } catch { /* الإحصائيات مش حرجة: نتجاهل أي خطأ */ }
+  res.status(204).end();
+});
+
+app.get("/api/admin/analytics", requireAdmin, async (req, res, next) => {
+  try {
+    const days = [7, 14, 30].includes(Number(req.query.days)) ? Number(req.query.days) : 14;
+    const from = analytics.dayKey(new Date(Date.now() - (days - 1) * 864e5));
+    res.json(analytics.summarize(await stats.find({ _id: { $gte: from } }).toArray(), days));
+  } catch (e) { next(e); }
+});
+
+/* ---------- نظرة عامة: أرقام + جودة البيانات + آخر نشاط ---------- */
+const daysSince = (d) => (d ? (Date.now() - new Date(d).getTime()) / 864e5 : Infinity);
+app.get("/api/admin/overview", requireAdmin, async (req, res, next) => {
+  try {
+    const since = new Date(Date.now() - 7 * 864e5);
+    const [list, openReports, bulkDoc, feat, audit, hist] = await Promise.all([
+      phones.find({}).limit(2000).toArray(),
+      reports.countDocuments({ status: "open" }),
+      meta.findOne({ _id: "lastBulk" }, { projection: { items: 0 } }),
+      meta.findOne({ _id: "featured" }),
+      meta.findOne({ _id: "auditLog" }),
+      priceHistory.find({ at: { $gt: since } }).sort({ at: -1 }).limit(400).toArray(),
+    ]);
+    const lite = (p) => ({ id: String(p._id), brand: p.brand, name: p.name });
+    const group = (id, label, hint, pred) => {
+      const g = list.filter(pred);
+      return { id, label, hint, count: g.length, items: g.slice(0, 30).map(lite) };
+    };
+    const quality = [
+      group("stale", "سعر قديم (أكتر من 30 يوم)", "راجع السعر من المصدر وحدّثه", (p) => daysSince(p.priceDate) > 30),
+      group("noCpu", "من غير معالج", "المعالج بيدخل في التقييم بـ 30%", (p) => !p.cpu),
+      group("unknownCpu", "معالج مش متعرّف في الجدول", "اتكتب بشكل مختلف أو جديد، فمش بيتحسب في التقييم", (p) => !!p.cpu && chipScore(p.cpu) === null),
+      group("noCamera", "من غير كاميرا", "الكاميرا بتدخل في التقييم بـ 15%", (p) => !Number.isFinite(p.camera)),
+      group("noImage", "من غير صورة", "الكارت بيعرض رسمة بديلة", (p) => !/^https:\/\//.test(p.image || "")),
+      group("noUrl", "من غير رابط مصدر", "الزائر مش هيقدر يتأكد من السعر", (p) => !/^https:\/\//.test(p.url || "")),
+    ];
+    const byKey = new Map(list.map((p) => [p.key, p]));
+    const moved = hist.filter((h) => h.prev != null && h.prev !== h.price);
+    const prices = list.map((p) => p.price).filter(Number.isFinite);
+    const a = audit?.items || [];
+    res.json({
+      totals: {
+        phones: list.length, brands: new Set(list.map((p) => p.brand)).size, openReports,
+        avg: prices.length ? Math.round(prices.reduce((x, y) => x + y, 0) / prices.length) : 0,
+        min: prices.length ? Math.min(...prices) : 0, max: prices.length ? Math.max(...prices) : 0,
+      },
+      quality, issues: quality.reduce((n, g) => n + g.count, 0),
+      week: {
+        drops: moved.filter((h) => h.price < h.prev).length, rises: moved.filter((h) => h.price > h.prev).length,
+        added: hist.filter((h) => h.prev == null).length,
+        recent: moved.slice(0, 6).map((h) => ({ at: h.at, name: byKey.get(h.key)?.name || "", brand: byKey.get(h.key)?.brand || "", from: h.prev, to: h.price })).filter((x) => x.name),
+      },
+      lastBulk: bulkDoc ? { at: bulkDoc.at, percent: bulkDoc.percent, brand: bulkDoc.brand || "", count: bulkDoc.count || 0 } : null,
+      featured: feat?.key ? { name: byKey.get(feat.key) ? byKey.get(feat.key).brand + " " + byKey.get(feat.key).name : "(اتحذف)" } : null,
+      audit: a.map((x) => ({ at: x.at, what: x.what, ip: x.ip })),
+    });
+  } catch (e) { next(e); }
+});
+
+/* ---------- تعديل أسعار جماعي بنسبة (مع معاينة وتراجع) ----------
+   مفيد لما سعر الدولار يتغيّر: زوّد أو قلّل أسعار شركة كاملة (أو كل الموبايلات) بنسبة، من غير ما تعدّل موبايل موبايل.
+   بيتسجّل في سجل الأسعار، وبيتحفظ نسخة تتيح «التراجع» عن آخر عملية (للموبايلات اللي سعرها لسه زي ما اتغيّر). */
+app.post("/api/admin/bulk-price", requireAdmin, async (req, res, next) => {
+  try {
+    const r = bulk.normalizeOptions(req.body);
+    if (r.error) return res.status(400).json({ error: r.error });
+    const list = await phones.find({}, { projection: { key: 1, brand: 1, name: 1, price: 1, prevPrice: 1, priceChangedAt: 1, priceDate: 1 } }).limit(5000).toArray();
+    if (r.opts.brand && !list.some((p) => p.brand === r.opts.brand)) return res.status(400).json({ error: "الشركة دي مش موجودة" });
+    const plan = bulk.planAdjust(list, r.opts);
+    const summary = {
+      matched: list.filter((p) => !r.opts.brand || p.brand === r.opts.brand).length,
+      changed: plan.items.length, skipped: plan.skipped, percent: r.opts.percent,
+      sumOld: plan.items.reduce((a, i) => a + i.old, 0), sumNew: plan.items.reduce((a, i) => a + i.next, 0),
+      sample: plan.items.slice(0, 8).map(({ brand, name, old, next }) => ({ brand, name, old, next })),
+    };
+    if (req.body?.dry === true) return res.json({ dry: true, ...summary });
+    if (!plan.items.length) return res.status(400).json({ error: "مفيش موبايل هيتغيّر سعره بالإعدادات دي" });
+    const now = new Date();
+    const today = now.toISOString().slice(0, 10);
+    const cur = new Map(list.map((p) => [p.key, p]));
+    const snapshot = plan.items.map((i) => {
+      const p = cur.get(i.key);
+      return { key: i.key, old: i.old, next: i.next, pp: p.prevPrice ?? null, pa: p.priceChangedAt ?? null, pd: p.priceDate ?? null };
+    });
+    const w = await phones.bulkWrite(
+      plan.items.map((i) => ({
+        updateOne: {
+          filter: { key: i.key, price: i.old },
+          update: { $set: { price: i.next, prevPrice: i.old, priceChangedAt: now, updatedAt: now, ...(r.opts.touchDate ? { priceDate: today } : {}) } },
+        },
+      })),
+      { ordered: false }
+    );
+    await priceHistory.insertMany(plan.items.map((i) => ({ key: i.key, price: i.next, prev: i.old, at: now, src: "bulk" })), { ordered: false })
+      .catch((e) => console.error("priceHistory:", e.message));
+    await meta.updateOne(
+      { _id: "lastBulk" },
+      { $set: { at: now, percent: r.opts.percent, brand: r.opts.brand, round: r.opts.round, touchDate: r.opts.touchDate, count: w.modifiedCount, items: snapshot } },
+      { upsert: true }
+    );
+    res.json({ dry: false, ...summary, applied: w.modifiedCount });
+  } catch (e) { next(e); }
+});
+
+app.get("/api/admin/bulk-price", requireAdmin, async (req, res, next) => {
+  try {
+    const b = await meta.findOne({ _id: "lastBulk" }, { projection: { items: 0 } });
+    res.json({ last: b ? { at: b.at, percent: b.percent, brand: b.brand || "", count: b.count || 0 } : null });
+  } catch (e) { next(e); }
+});
+
+app.post("/api/admin/bulk-price/undo", requireAdmin, async (req, res, next) => {
+  try {
+    const b = await meta.findOne({ _id: "lastBulk" });
+    if (!b?.items?.length) return res.status(404).json({ error: "مفيش تعديل جماعي تتراجع عنه" });
+    const now = new Date();
+    const w = await phones.bulkWrite(
+      b.items.map((i) => {
+        const set = { price: i.old, updatedAt: now }, unset = {};
+        if (i.pp != null) set.prevPrice = i.pp; else unset.prevPrice = "";
+        if (i.pa != null) set.priceChangedAt = i.pa; else unset.priceChangedAt = "";
+        if (b.touchDate) { if (i.pd != null) set.priceDate = i.pd; else unset.priceDate = ""; }
+        const update = { $set: set };
+        if (Object.keys(unset).length) update.$unset = unset;
+        return { updateOne: { filter: { key: i.key, price: i.next }, update } };
+      }),
+      { ordered: false }
+    );
+    if (w.modifiedCount) {
+      await priceHistory.insertMany(b.items.map((i) => ({ key: i.key, price: i.old, prev: i.next, at: now, src: "undo" })), { ordered: false })
+        .catch((e) => console.error("priceHistory:", e.message));
+    }
+    await meta.deleteOne({ _id: "lastBulk" });
+    res.json({ ok: true, restored: w.modifiedCount, skipped: b.items.length - w.modifiedCount });
+  } catch (e) { next(e); }
+});
+
+/* ---------- «اختيار المدير»: موبايل مميّز بيظهر في الصفحة الرئيسية فوق النتائج مع ملاحظة منك ---------- */
+app.get("/api/admin/featured", requireAdmin, async (req, res, next) => {
+  try {
+    const f = await meta.findOne({ _id: "featured" });
+    const p = f?.key ? await phones.findOne({ key: f.key }, { projection: { brand: 1, name: 1, price: 1 } }) : null;
+    res.json({ note: f?.note || "", phone: p ? { id: String(p._id), brand: p.brand, name: p.name, price: p.price } : null });
+  } catch (e) { next(e); }
+});
+app.put("/api/admin/featured", requireAdmin, async (req, res, next) => {
+  try {
+    const id = req.body?.id;
+    if (!id) { await meta.deleteOne({ _id: "featured" }); return res.json({ ok: true, phone: null, note: "" }); }
+    if (!ObjectId.isValid(id)) return res.status(400).json({ error: "معرّف غير صالح" });
+    const note = String(req.body?.note ?? "").replace(/\s+/g, " ").trim();
+    if (note.length > 140) return res.status(400).json({ error: "الملاحظة أطول من 140 حرف" });
+    const p = await phones.findOne({ _id: new ObjectId(id) }, { projection: { key: 1, brand: 1, name: 1, price: 1 } });
+    if (!p) return res.status(404).json({ error: "الموبايل مش موجود" });
+    await meta.updateOne({ _id: "featured" }, { $set: { key: p.key, note, at: new Date() } }, { upsert: true });
+    res.json({ ok: true, note, phone: { id: String(p._id), brand: p.brand, name: p.name, price: p.price } });
+  } catch (e) { next(e); }
+});
+
 /* ---------- مساحة التخزين وسرعة الموقع ---------- */
 // عناصر الإعدادات والصور المخزّنة في meta (اللي ينفع تتحذف من اللوحة)
 const META_ITEMS = {
@@ -672,13 +870,16 @@ const imageType = (b) => {
 const photoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } });
 
 async function ownerInfo() {
-  const [o, p, h, bn] = await Promise.all([
+  const [o, p, h, bn, ft] = await Promise.all([
     meta.findOne({ _id: "owner" }),
     meta.findOne({ _id: "ownerPhoto" }, { projection: { at: 1 } }),
     meta.findOne({ _id: "heroImage" }, { projection: { kind: 1, url: 1, at: 1 } }),
     meta.findOne({ _id: "banner" }),
+    meta.findOne({ _id: "featured" }),
   ]);
   return {
+    // «اختيار المدير»: مفتاح الموبايل + ملاحظة، والواجهة بتدوّر عليه في القائمة
+    featured: ft?.key ? { key: ft.key, note: ft.note || "" } : null,
     name: o?.name || OWNER_NAME, bio: o?.bio ?? OWNER_BIO, hasPhoto: !!p, photoV: p?.at ? new Date(p.at).getTime() : 0,
     // صورة شاشة الهاتف في الهيرو: file (مرفوعة) أو url (رابط https) أو فاضي (الافتراضية)
     banner: bn?.on ? bn.text || "" : "",
@@ -916,13 +1117,13 @@ app.get("/api/admin/banner", requireAdmin, async (req, res, next) => {
 });
 app.get("/api/admin/backup.json", requireAdmin, async (req, res, next) => {
   try {
-    const [list, owner, seoDoc, banner, last, maintDoc] = await Promise.all([
+    const [list, owner, seoDoc, banner, last, maintDoc, featDoc] = await Promise.all([
       phones.find({}, { projection: { _id: 0, key: 0, uploadId: 0 } }).limit(5000).toArray(),
-      meta.findOne({ _id: "owner" }), meta.findOne({ _id: "seo" }), meta.findOne({ _id: "banner" }), meta.findOne({ _id: "lastUpload" }), meta.findOne({ _id: "maintenance" }),
+      meta.findOne({ _id: "owner" }), meta.findOne({ _id: "seo" }), meta.findOne({ _id: "banner" }), meta.findOne({ _id: "lastUpload" }), meta.findOne({ _id: "maintenance" }), meta.findOne({ _id: "featured" }),
     ]);
     const strip = (d) => (d ? Object.fromEntries(Object.entries(d).filter(([k]) => k !== "_id")) : null);
     res.setHeader("Content-Disposition", `attachment; filename="backup-${new Date().toISOString().slice(0, 10)}.json"`);
-    res.json({ exportedAt: new Date(), phones: list, owner: strip(owner), seo: strip(seoDoc), banner: strip(banner), maintenance: strip(maintDoc), lastUpload: strip(last) });
+    res.json({ exportedAt: new Date(), phones: list, owner: strip(owner), seo: strip(seoDoc), banner: strip(banner), maintenance: strip(maintDoc), featured: strip(featDoc), lastUpload: strip(last) });
   } catch (e) { next(e); }
 });
 
@@ -943,7 +1144,7 @@ app.use(express.static(path.join(__dirname, "public"), {
 }));
 
 app.use((err, req, res, next) => {
-  if (err instanceof multer.MulterError) return res.status(400).json({ error: err.code === "LIMIT_FILE_SIZE" ? "الملف أكبر من 50 ميجا" : "مشكلة في رفع الملف" });
+  if (err instanceof multer.MulterError) return res.status(400).json({ error: err.code === "LIMIT_FILE_SIZE" ? "الملف أكبر من 5 ميجا" : "مشكلة في رفع الملف" });
   console.error(err);
   res.status(500).json({ error: "حصل خطأ في السيرفر" });
 });

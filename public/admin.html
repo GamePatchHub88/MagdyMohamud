@@ -67,7 +67,11 @@
 
     <!-- التبويبات (شريط سفلي على الهاتف) -->
     <nav class="a-tabs" id="tabs" role="tablist" aria-label="أقسام اللوحة">
-      <button class="a-tab" type="button" role="tab" data-tab="phones" aria-selected="true">
+      <button class="a-tab" type="button" role="tab" data-tab="overview" aria-selected="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+        <span>نظرة عامة</span>
+      </button>
+      <button class="a-tab" type="button" role="tab" data-tab="phones" aria-selected="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M10.5 18.5h3"/></svg>
         <span>الموبايلات</span>
       </button>
@@ -93,8 +97,49 @@
       </button>
     </nav>
 
+    <!-- ========== نظرة عامة: إحصائيات + جودة البيانات + آخر نشاط ========== -->
+    <section class="a-panel" id="p-overview" role="tabpanel">
+      <div class="a-stats" id="ovStats"></div>
+
+      <div class="a-card">
+        <div class="a-head">
+          <div><h2>نشاط الزوار</h2><span class="summary" id="anSub">بيتحمّل...</span></div>
+          <div class="chips" id="anRange" role="group" aria-label="المدة">
+            <button class="chip" type="button" data-d="7" aria-pressed="false">7 أيام</button>
+            <button class="chip" type="button" data-d="14" aria-pressed="true">14 يوم</button>
+            <button class="chip" type="button" data-d="30" aria-pressed="false">30 يوم</button>
+          </div>
+        </div>
+        <div class="an-chart" id="anChart" dir="ltr"></div>
+        <div class="an-legend"><span><i class="lg v"></i>زيارات</span><span><i class="lg s"></i>عمليات بحث بميزانية</span></div>
+        <div class="an-cols">
+          <div class="an-col"><h3>أكتر ميزانيات بيدوّر عليها الزوار</h3><div id="anBudgets"></div></div>
+          <div class="an-col"><h3>أكتر موبايلات اهتم بيها الزوار</h3><ol class="an-list" id="anPhones"></ol></div>
+          <div class="an-col"><h3>الترتيب اللي بيختاروه</h3><div id="anUsage"></div></div>
+        </div>
+        <p class="lead an-note">إحصائيات مجمّعة (عدّادات يومية) من غير IP ولا أي بيانات شخصية، وبتتمسح بعد 200 يوم. الزائر اللي مفعّل «Do Not Track» في متصفحه بيتم تجاهله. استفد منها: الميزانيات الأكتر بحثًا هي اللي تضيف لها موبايلات أكتر.</p>
+      </div>
+
+      <div class="a-card">
+        <div class="a-head">
+          <div><h2>جودة البيانات</h2><span class="summary" id="qSub"></span></div>
+        </div>
+        <div id="ovQuality"></div>
+      </div>
+
+      <div class="a-card">
+        <h2>حركة الأسعار آخر 7 أيام</h2>
+        <div id="ovWeek"></div>
+      </div>
+
+      <div class="a-card">
+        <h2>آخر نشاط في اللوحة</h2>
+        <ul class="an-audit" id="ovAudit"></ul>
+      </div>
+    </section>
+
     <!-- ========== الموبايلات ========== -->
-    <section class="a-panel" id="p-phones" role="tabpanel">
+    <section class="a-panel" id="p-phones" role="tabpanel" hidden>
       <div class="a-stats" id="phStats"></div>
 
       <div class="a-card">
@@ -153,7 +198,7 @@
         <label class="drop" id="drop" for="file">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 002 2h12a2 2 0 002-2v-3"/></svg>
           <strong id="dropTxt">اضغط لاختيار الملف أو اسحبه هنا</strong>
-          <small>CSV أو JSON · حتى 50 ميجا</small>
+          <small>CSV أو JSON · حتى 5 ميجا</small>
           <input id="file" type="file" accept=".csv,.json,text/csv,application/json">
         </label>
 
@@ -168,16 +213,34 @@
           <button class="btn ghost" id="check" type="button" disabled>فحص الملف</button>
           <button class="btn" id="publish" type="button" disabled>نشر على الموقع</button>
         </div>
-        <div class="uprog" id="upProg" hidden>
-          <div class="bar"><i id="upBar"></i></div>
-          <div class="txt" id="upProgTxt"></div>
-          <button class="btn ghost small" id="upStop" type="button">إيقاف الرفع</button>
-        </div>
         <div class="msg" id="upMsg" hidden></div>
         <dl class="stats" id="stats" hidden></dl>
         <div class="tablebox" id="rejBox" hidden>
           <table><thead><tr><th>السطر</th><th>الموبايل</th><th>السبب</th></tr></thead><tbody id="rejBody"></tbody></table>
         </div>
+      </div>
+
+      <!-- تعديل الأسعار بنسبة (جزء من تبويب رفع الأسعار) -->
+      <div class="a-card" id="bulkCard">
+        <h2>تعديل الأسعار بنسبة</h2>
+        <p class="lead">لما سعر الدولار يتغيّر، زوّد أو قلّل أسعار شركة كاملة (أو كل الموبايلات) مرة واحدة من غير ما تعدّل موبايل موبايل. بتشوف معاينة الأول، وبعد التطبيق تقدر تتراجع عن آخر عملية.</p>
+        <div class="a-filters">
+          <div class="field"><label for="bkBrand">على أنهي شركة؟</label><select id="bkBrand"><option value="">كل الشركات</option></select></div>
+          <div class="field"><label for="bkPct">نسبة التغيير %</label><input id="bkPct" type="number" inputmode="decimal" step="0.5" min="-50" max="50" placeholder="مثلًا 3 أو -5" dir="ltr"></div>
+          <div class="field"><label for="bkRound">تقريب السعر الجديد</label>
+            <select id="bkRound"><option value="1">من غير تقريب</option><option value="10">لأقرب 10 جنيه</option><option value="50" selected>لأقرب 50 جنيه</option><option value="100">لأقرب 100 جنيه</option></select></div>
+        </div>
+        <label class="check check-row"><input type="checkbox" id="bkDate"><span>حدّث «تاريخ السعر» لليوم للموبايلات اللي هتتغيّر</span></label>
+        <div class="btns">
+          <button class="btn ghost" id="bkPreview" type="button">معاينة</button>
+          <button class="btn" id="bkApply" type="button" disabled>تطبيق على الموقع</button>
+          <button class="btn danger small" id="bkUndo" type="button" hidden>تراجع عن آخر تعديل جماعي</button>
+        </div>
+        <div class="msg" id="bkMsg" hidden></div>
+        <div class="tablebox" id="bkBox" hidden>
+          <table><thead><tr><th>الموبايل</th><th>قبل</th><th>بعد</th></tr></thead><tbody id="bkBody"></tbody></table>
+        </div>
+        <p class="lead" id="bkLast" hidden></p>
       </div>
     </section>
 
@@ -252,6 +315,22 @@
           <button class="btn danger small" id="delPhoto" type="button" hidden>حذف الصورة</button>
         </div>
         <div class="msg" id="ownerMsg" hidden></div>
+      </div>
+
+      <div class="a-card" id="ftCard">
+        <h2>اختيار صاحب الموقع</h2>
+        <p class="lead">موبايل تميّزه في الصفحة الرئيسية فوق نتائج البحث بكارت مميّز ومعاه ملاحظة منك (مثلًا: «أفضل خيار تحت 20 ألف حاليًا»). مش بيتأثر بميزانية الزائر.</p>
+        <div class="field"><label for="ftPhone">الموبايل</label><select id="ftPhone"><option value="">— من غير اختيار —</option></select></div>
+        <div class="field">
+          <label for="ftNote">ملاحظتك (اختياري)</label>
+          <textarea id="ftNote" rows="2" maxlength="140"></textarea>
+          <div class="counter" id="ftNoteC"></div>
+        </div>
+        <div class="btns">
+          <button class="btn" id="ftSave" type="button">حفظ الاختيار</button>
+          <button class="btn ghost" id="ftClear" type="button">إزالة الاختيار</button>
+        </div>
+        <div class="msg" id="ftMsg" hidden></div>
       </div>
 
       <div class="a-card">
@@ -462,6 +541,6 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <script src="/lightbox.js?v=1"></script>
-<script src="/admin.js?v=8"></script>
+<script src="/admin.js?v=7"></script>
 </body>
 </html>

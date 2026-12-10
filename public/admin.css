@@ -244,4 +244,41 @@ button.a-stat.active{border-color:var(--warn);background:var(--warn-soft)}
   .a-maint-strip{position:static}
 }
 
-.uprog{display:flex;flex-direction:column;gap:8px;align-items:flex-start}.uprog[hidden]{display:none}.uprog .bar{width:100%;height:10px;border-radius:99px;background:var(--line-strong);overflow:hidden}.uprog .bar i{display:block;height:100%;width:0;background:var(--accent-t);transition:width .3s}.uprog .txt{font-size:.92rem;color:var(--muted)}
+/* ===== نظرة عامة: رسم بياني + شرائط + جودة البيانات + سجل النشاط ===== */
+.an-chart svg{width:100%;height:auto;display:block;overflow:visible}
+.an-grid{stroke:var(--line);stroke-width:1}
+.an-bar.v{fill:var(--accent)}
+.an-bar.s{fill:var(--violet,#8b74ff)}
+.an-lbl{fill:var(--muted);font:11px var(--font-body)}
+.an-legend{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted);font-size:.85rem}
+.an-legend .lg{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px}
+.an-legend .lg.v{background:var(--accent)}
+.an-legend .lg.s{background:var(--violet,#8b74ff)}
+.an-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:22px}
+.an-col h3{font-size:.98rem;margin:0 0 10px}
+.an-bar-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.3fr) auto;gap:10px;align-items:center;font-size:.88rem;margin-bottom:9px}
+.an-bl{overflow-wrap:break-word;min-width:0}
+.an-track{display:block;height:8px;border-radius:99px;background:var(--line);overflow:hidden;text-decoration:none}
+.an-track i{display:block;height:100%;width:var(--w,0%);background:var(--grad);border-radius:99px}
+.an-bn{font-variant-numeric:tabular-nums}
+.an-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px}
+.an-list li b{display:block;overflow-wrap:break-word;font-size:.92rem}
+.an-note{font-size:.84rem;margin:0}
+.q-block{padding:12px 0;border-bottom:1px dashed var(--line)}
+.q-block:last-child{border-bottom:0}
+.q-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.q-block .summary{margin:4px 0 8px}
+.q-chips .chip{max-width:100%;text-align:start;overflow-wrap:anywhere;min-height:34px;padding:4px 12px;font-size:.84rem}
+.a-empty.ok{border-style:solid;border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+.an-pills{display:flex;gap:8px;flex-wrap:wrap}
+.an-audit{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.an-audit li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 14px;align-items:baseline;padding:9px 0;border-bottom:1px dashed var(--line);font-size:.9rem}
+.an-audit li:last-child{border-bottom:0}
+.an-when{color:var(--muted);font-size:.8rem;white-space:nowrap}
+@media(max-width:560px){.an-audit li{grid-template-columns:minmax(0,1fr)}.an-bar-row{grid-template-columns:minmax(0,1fr) 1fr auto}}
+/* 7 تبويبات: الشريط السفلي على الهاتف بيتحرّك أفقيًا بدل ما التبويبات تضيق */
+@media(max-width:720px){
+  .a-tabs{overflow-x:auto;scrollbar-width:none;justify-content:flex-start}
+  .a-tab{flex:1 0 64px}
+}
+#bkBody td{font-variant-numeric:tabular-nums}

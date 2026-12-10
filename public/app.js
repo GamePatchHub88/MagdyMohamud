@@ -28,15 +28,34 @@ function paintFavChip() {
 }
 
 // ترتيب النتائج
-const SORTS = ["best", "price-asc", "price-desc", "ram", "storage", "date"];
+const SORTS = ["best", "gaming", "camera", "value", "price-asc", "price-desc", "ram", "storage", "date"];
+// الترتيب حسب الاستخدام: اللي ما عندوش بيان (معالج/كاميرا) بينزل آخر القائمة بدل ما نخمّن له رقم
+const num = (v) => (Number.isFinite(v) ? v : -1);
 const CMP = {
   best: (a, b) => score(b) - score(a) || b.price - a.price,
+  gaming: (a, b) => num(b.cpuScore) - num(a.cpuScore) || b.ram - a.ram || score(b) - score(a),
+  camera: (a, b) => num(b.camera) - num(a.camera) || score(b) - score(a),
+  value: (a, b) => score(b) / b.price - score(a) / a.price || score(b) - score(a),
   "price-asc": (a, b) => a.price - b.price || score(b) - score(a),
   "price-desc": (a, b) => b.price - a.price || score(b) - score(a),
   ram: (a, b) => b.ram - a.ram || score(b) - score(a),
   storage: (a, b) => b.storage - a.storage || score(b) - score(a),
   date: (a, b) => String(b.priceDate || "").localeCompare(String(a.priceDate || "")) || score(b) - score(a),
 };
+
+// «هتستخدمه في إيه؟»: أزرار سريعة بتغيّر الترتيب حسب الاستخدام (ألعاب، تصوير، أحسن قيمة) وبتتزامن مع قائمة الترتيب
+const USAGE_KEYS = ["best", "gaming", "camera", "value"];
+function paintUsage() {
+  document.querySelectorAll("#usage .chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.u === sortKey)));
+}
+const usageBox = document.getElementById("usage");
+if (usageBox) usageBox.addEventListener("click", (e) => {
+  const b = e.target.closest(".chip[data-u]");
+  if (!b || !USAGE_KEYS.includes(b.dataset.u)) return;
+  sortKey = b.dataset.u;
+  $("sort").value = sortKey;
+  render(true);
+});
 
 // رسالة صغيرة تظهر لحظات
 let toastT = 0;
@@ -80,6 +99,8 @@ function calcScore(x) {
   const max = parts.reduce((a, [w]) => a + w, 0);
   return parts.reduce((a, [w, v]) => a + w * v, 0) / max * 100;
 }
+const TOP_LABEL = { best: "الأفضل", gaming: "الأقوى أداءً", camera: "أعلى كاميرا", value: "أفضل قيمة" };
+let valueBest = null; // أحسن قيمة مقابل السعر في النتائج الحالية (بتتحدّد في render)
 const cpuTier = (s) => (s >= 85 ? "فلاجشيب" : s >= 65 ? "قوي" : s >= 45 ? "متوسط" : s >= 25 ? "اقتصادي" : "أساسي");
 
 // صور الموبايلات في المقارنات: الأولوية لعمود image في ملف الأسعار، بعده public/images.json
@@ -139,6 +160,7 @@ function bindZoom(im, x) {
 }
 
 async function shareCard(x) {
+  if (window.Features) Features.track("share", x);
   const text = `${x.name} (${x.brand}) — ${fmt(x.price)} جنيه` + (x.url && /^https:\/\//.test(x.url) ? "\nالمصدر: " + x.url : "");
   const url = location.href.split("#")[0];
   if (navigator.share) {
@@ -157,13 +179,15 @@ function card(x, i, extra, animate, top) {
   bindZoom(pic, x);
   head.appendChild(pic);
   const l = el("div", "hl");
-  const h = el("h2", "name", x.name);
-  if (top) h.appendChild(el("span", "badge", "الأفضل"));
+  const h = el("h2", "name");
+  h.appendChild(el("span", "nm", x.name)); // الاسم في عنصر لوحده عشان ياخد العرض كله وما ينكسرش على سطور كتير
+  if (top) h.appendChild(el("span", "badge", TOP_LABEL[sortKey] || "الأفضل"));
+  else if (x === valueBest) h.appendChild(el("span", "badge val", "أفضل قيمة"));
   if (extra) h.appendChild(el("span", "badge warn", "أغلى من ميزانيتك"));
   l.append(h, el("div", "brand", x.brand));
   const chg = window.Features && Features.priceTag(x); // شارة «نزل سعره / زاد»
   if (chg) l.appendChild(chg);
-  const p = el("div", "price", fmt(x.price) + " ");
+  const p = el("div", "price", fmt(x.price) + " "); // الصف ده تحت الاسم، فالاسم ياخد عرض الكارت
   p.appendChild(el("small", "", "جنيه"));
   head.append(l, p);
 
@@ -200,7 +224,7 @@ function card(x, i, extra, animate, top) {
   };
   paintFav();
   fav.addEventListener("click", () => {
-    if (favs.has(k)) favs.delete(k); else favs.add(k);
+    if (favs.has(k)) favs.delete(k); else { favs.add(k); if (window.Features) Features.track("fav", x); }
     saveFavs(); paintFavChip();
     if (flt.fav) render(false, true); else paintFav();
   });
@@ -356,6 +380,7 @@ async function loadOwner() {
     const init = [...o.name][0] || "م";
     $("footInit").textContent = init; $("secInit").textContent = init;
     if (o.bio !== undefined) $("ownerBio").textContent = o.bio;
+    if (window.Features && Features.onSite) Features.onSite(o);
     if (o.hasPhoto) {
       const src = "/api/owner-photo?v=" + o.photoV;
       [["footImg", "footInit"], ["secImg", "secInit"]].forEach(([i]) => {
@@ -398,7 +423,9 @@ function render(animate, keepLimit) {
   if (!list.length) ol.appendChild(el("li", "empty", flt.fav
     ? "لسه ما حفظتش أي موبايل في المفضلة. اضغط «حفظ في المفضلة» على أي كارت وهتلاقيه هنا."
     : "مفيش موبايلات جديدة في الحدود دي. جرّب ترفع الميزانية، أو تختار \"أي سعر أقل\"، أو تشيل الفلاتر."));
-  list.forEach((x, i) => ol.appendChild(card(x, i, false, animate, i === 0 && sortKey === "best" && !flt.fav)));
+  valueBest = null;
+  if (inBudget.length >= 3) valueBest = inBudget.slice().sort(CMP.value)[0];
+  list.forEach((x, i) => ol.appendChild(card(x, i, false, animate, i === 0 && !!TOP_LABEL[sortKey] && !flt.fav)));
   if (showStretch) {
     ol.appendChild(el("li", "summary", "لو تقدر تزود شوية، ده أحسن بفرق بسيط في السعر:"));
     ol.appendChild(card(stretch, 0, true, animate, false));
@@ -409,7 +436,9 @@ function render(animate, keepLimit) {
     more.textContent = "عرض المزيد (" + fmt(all.length - limit) + " متبقي)";
   }
   paintFavChip();
+  paintUsage();
   savePrefs();
+  if (window.Features && Features.onRender) Features.onRender();
 }
 
 async function load() {
@@ -428,6 +457,7 @@ async function load() {
     [...new Set(R.map((x) => x.brand))].sort((a, b) => a.localeCompare(b, "ar")).forEach((b) => {
       const o = el("option", "", b); o.value = b; $("brand").appendChild(o);
     });
+    if (pendingBrand && [...$("brand").options].some((o) => o.value === pendingBrand)) $("brand").value = pendingBrand;
     $("note").textContent =
       (data.updatedAt ? "آخر رفع للأسعار: " + fmtDate(data.updatedAt) + ". " : "") +
       "الأسعار لموبايلات جديدة وتقريبية، وبتتغير باستمرار، فتأكد من السعر الحالي من رابط المصدر قبل الشراء.";
@@ -606,10 +636,39 @@ if (resetBtn) resetBtn.addEventListener("click", () => {
   $("flt").querySelectorAll(".chip[data-k]").forEach((c) => c.setAttribute("aria-pressed", String(!!flt[c.dataset.k])));
 })();
 // رابط بميزانية جاهزة (من صفحات الميزانيات والموبايلات): /?budget=20000
+// وبرضه: &sort=gaming&g5=1&brand=سامسونج&cn=1 (الرابط اللي بيطلع من زر «شارك بحثك»)
+let pendingBrand = "";
 (function budgetFromUrl() {
-  const b = Number(new URLSearchParams(location.search).get("budget"));
+  const q = new URLSearchParams(location.search);
+  const b = Number(q.get("budget"));
   if (Number.isFinite(b) && b >= 5000 && b <= 150000) { $("budget").value = b; $("slider").value = b; }
+  const so = q.get("sort");
+  if (SORTS.includes(so)) { sortKey = so; $("sort").value = so; }
+  if (q.get("g5") === "1") flt.g5 = true;
+  if (q.get("cn") === "1") flt.nocn = false;
+  pendingBrand = (q.get("brand") || "").slice(0, 40);
+  $("flt").querySelectorAll(".chip[data-k]").forEach((c) => c.setAttribute("aria-pressed", String(!!flt[c.dataset.k])));
 })();
+
+// نسخ/مشاركة رابط بالبحث الحالي (الميزانية والترتيب والفلاتر)
+async function shareSearch() {
+  const budget = Math.max(0, Number($("budget").value) || 0);
+  const q = new URLSearchParams({ budget: String(budget) });
+  if (sortKey !== "best") q.set("sort", sortKey);
+  if (flt.g5) q.set("g5", "1");
+  if (!flt.nocn) q.set("cn", "1");
+  if ($("brand").value) q.set("brand", $("brand").value);
+  const url = location.origin + "/?" + q.toString();
+  const text = "أفضل موبايلات في حدود " + fmt(budget) + " جنيه";
+  if (navigator.share) {
+    try { await navigator.share({ title: document.title, text, url }); return; }
+    catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  try { await navigator.clipboard.writeText(url); toast("تم نسخ رابط البحث"); }
+  catch { toast("تعذّر النسخ، انسخ الرابط من شريط المتصفح"); }
+}
+const shBtn = $("shareSearch");
+if (shBtn) shBtn.addEventListener("click", shareSearch);
 paintFavChip();
 
 const yr = $("year");

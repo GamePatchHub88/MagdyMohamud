@@ -1,10 +1,11 @@
 "use strict";
-// ميزات الواجهة الجديدة: مقارنة موبايلات، شارات تغيّر السعر، بلاغ عن خطأ، ومراقبة وضع الصيانة.
+// ميزات الواجهة الجديدة: مقارنة موبايلات، شارات تغيّر السعر، بلاغ عن خطأ، تنبيه السعر، اختيار المدير، إحصائيات مجمّعة، ومراقبة وضع الصيانة.
 // بيتحمّل بعد app.js وبيستخدم دوالّه (el, fmt, score, pkey, R, toast, store, actBtn...). كله جوّه دالة عشان ما يتعارضش مع أسماء app.js.
 (function () {
   const MAX_CMP = 3;
   const svg = (d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>";
   const ICON_CMP = svg('<rect x="3" y="4" width="7" height="16" rx="2"/><rect x="14" y="4" width="7" height="16" rx="2"/><path d="M12 8v8"/>');
+  const ICON_BELL = svg('<path d="M18 8a6 6 0 10-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 20a2 2 0 01-3.4 0"/>');
   const ICON_FLAG = svg('<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>');
   const REASONS = [
     ["price", "السعر غلط"],
@@ -247,6 +248,147 @@
     } catch { /* مفيش إنترنت: نسيب الصفحة زي ما هي */ }
   }
 
+  /* ---------- إحصائيات مجمّعة (بدون أي بيانات شخصية) ----------
+     بنبعت أحداث صغيرة (زيارة، ميزانية بحث، مقارنة، مفضلة) بتتجمّع كعدّادات يومية في لوحة المدير. مفيش IP ولا معرّف للزائر.
+     بنحترم إعداد «Do Not Track» في المتصفح: لو مفعّل، مفيش ولا حدث بيتبعت. */
+  const DNT = navigator.doNotTrack === "1" || window.doNotTrack === "1";
+  function track(type, x, extra) {
+    if (DNT) return;
+    try {
+      const body = Object.assign({ t: type }, extra || {});
+      if (x) body.k = pkey(x);
+      fetch("/api/track", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive: true }).catch(() => {});
+    } catch { /* مش حرج */ }
+  }
+  function trackVisit() {
+    try { if (sessionStorage.getItem("mf-visit")) return; sessionStorage.setItem("mf-visit", "1"); } catch { /* نبعت عادي */ }
+    track("visit");
+  }
+  let searchT = 0, lastSearch = "";
+  function trackSearchSoon() {
+    clearTimeout(searchT);
+    searchT = setTimeout(() => {
+      const b = Number($("budget").value);
+      if (!Number.isFinite(b) || b < 1000) return;
+      const sig = b + "|" + sortKey;
+      if (sig === lastSearch) return;
+      lastSearch = sig;
+      track("search", null, { b, u: sortKey });
+    }, 2500);
+  }
+  function watchSearch() {
+    ["budget", "slider"].forEach((id) => $(id).addEventListener("input", trackSearchSoon));
+    ["brand", "min", "sort"].forEach((id) => $(id).addEventListener("change", trackSearchSoon));
+    ["flt", "usage"].forEach((id) => { const n = $(id); if (n) n.addEventListener("click", trackSearchSoon); });
+    document.querySelectorAll(".quick .chip[data-b]").forEach((a) => a.addEventListener("click", trackSearchSoon));
+    const go = $("heroGo");
+    if (go) go.addEventListener("click", trackSearchSoon);
+  }
+
+  /* ---------- تنبيه السعر: «نبّهني لو نزل لـ ...» (محفوظ في متصفحك بس) ---------- */
+  const alerts = (() => { const o = store.get("mf-alerts", {}); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; })();
+  const saveAlerts = () => store.set("mf-alerts", alerts);
+  const alertTarget = (x) => { const t = Number(alerts[pkey(x)]); return Number.isFinite(t) && t > 0 ? t : 0; };
+  let alDlg, alForm;
+  function buildAlert() {
+    alDlg = el("dialog", "pub-dlg rep-dlg");
+    alDlg.setAttribute("aria-labelledby", "alTitle");
+    const form = el("form", "pub-form");
+    form.noValidate = true;
+    form.addEventListener("submit", (e) => e.preventDefault());
+    const h = el("div", "pub-dlg-head");
+    const t = el("div");
+    t.append(Object.assign(el("h2", "", "نبّهني لما السعر ينزل"), { id: "alTitle" }), el("small", "", ""));
+    const x = el("button", "cmp-x", "✕"); x.type = "button"; x.setAttribute("aria-label", "إغلاق");
+    x.addEventListener("click", () => closeDialog(alDlg));
+    h.append(t, x);
+    const f = el("div", "field");
+    const l = el("label", "", "نبّهني لو السعر وصل لـ (جنيه) أو أقل");
+    const inp = document.createElement("input");
+    inp.type = "number"; inp.id = "alPrice"; inp.inputMode = "numeric"; inp.min = "500"; inp.max = "1000000"; l.htmlFor = "alPrice";
+    f.append(l, inp);
+    const hint = el("p", "al-hint", "التنبيه بيتحفظ في متصفحك بس، ولما تفتح الموقع وتلاقي السعر وصل للرقم ده هيظهر لك إشعار فوق النتائج.");
+    const msg = el("div", "msg bad"); msg.hidden = true;
+    form.append(f, hint, msg);
+    const foot = el("div", "pub-dlg-foot");
+    const save = el("button", "btn", "حفظ التنبيه"); save.type = "button";
+    const del = el("button", "btn ghost", "إلغاء التنبيه"); del.type = "button";
+    foot.append(save, del);
+    alDlg.append(h, form, foot);
+    document.body.appendChild(alDlg);
+    backdropClose(alDlg);
+    alForm = { title: t.lastChild, inp, msg, save, del, x: null, btn: null };
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") save.click(); });
+    save.addEventListener("click", () => {
+      const v = Math.round(Number(inp.value));
+      const x0 = alForm.x;
+      if (!Number.isFinite(v) || v < 500) { msg.textContent = "اكتب سعر صحيح"; msg.hidden = false; return; }
+      if (v >= x0.price) { msg.textContent = "اختار سعر أقل من السعر الحالي (" + fmt(x0.price) + " جنيه)"; msg.hidden = false; return; }
+      alerts[pkey(x0)] = v; saveAlerts(); track("alert", x0);
+      paintBell(alForm.btn, x0);
+      closeDialog(alDlg);
+      toast("هننبّهك لو السعر وصل " + fmt(v) + " جنيه أو أقل");
+    });
+    del.addEventListener("click", () => {
+      delete alerts[pkey(alForm.x)]; saveAlerts();
+      paintBell(alForm.btn, alForm.x);
+      closeDialog(alDlg);
+      toast("اتلغى التنبيه");
+    });
+  }
+  function paintBell(btn, x) {
+    if (!btn) return;
+    const t = alertTarget(x);
+    btn.setAttribute("aria-pressed", String(!!t));
+    btn.lastChild.textContent = t ? "تنبيه ≤ " + fmt(t) : "نبّهني";
+  }
+  function openAlert(x, btn) {
+    if (!alDlg) buildAlert();
+    alForm.x = x; alForm.btn = btn;
+    alForm.title.textContent = x.brand + " · " + x.name + " (السعر الحالي " + fmt(x.price) + " جنيه)";
+    alForm.inp.value = alertTarget(x) || Math.max(500, Math.round((x.price * 0.95) / 50) * 50);
+    alForm.msg.hidden = true;
+    alForm.del.hidden = !alertTarget(x);
+    openDialog(alDlg);
+  }
+  // بعد تحميل الأسعار: أي تنبيه السعر وصله بيظهر فوق النتائج لحد ما تضغط «تمام»
+  function paintAlerts(list) {
+    const box = $("alertBox");
+    if (!box) return;
+    box.replaceChildren();
+    const hit = list.filter((x) => alertTarget(x) && x.price <= alertTarget(x));
+    box.hidden = !hit.length;
+    hit.forEach((x) => {
+      const row = el("div", "al-row");
+      const t = el("span", "al-txt");
+      t.append(el("b", "", "🔔 " + x.name), el("span", "", " وصل " + fmt(x.price) + " جنيه (حدّدت " + fmt(alertTarget(x)) + ")"));
+      const ok = el("button", "btn ghost small", "تمام"); ok.type = "button";
+      ok.addEventListener("click", () => { delete alerts[pkey(x)]; saveAlerts(); paintAlerts(R); document.querySelectorAll(".act-btn.bell").forEach((b) => { if (b.dataset.k === pkey(x)) paintBell(b, x); }); });
+      row.append(t, ok);
+      box.appendChild(row);
+    });
+  }
+
+  /* ---------- اختيار صاحب الموقع (بيتحدد من لوحة المدير) ---------- */
+  let featured = null, featuredKey = "";
+  function paintFeatured() {
+    const box = $("featuredBox");
+    if (!box || !featured || !R.length) return;
+    const x = R.find((p) => pkey(p) === featured.key);
+    if (!x) { box.hidden = true; return; }
+    const sig = featured.key + "|" + featured.note + "|" + x.price;
+    if (sig === featuredKey) return;
+    featuredKey = sig;
+    box.replaceChildren();
+    const head = el("div", "ft-head");
+    head.append(el("span", "ft-tag", "⭐ اختيار صاحب الموقع"));
+    if (featured.note) head.appendChild(el("p", "ft-note", featured.note));
+    const ol = el("ol", "list ft-list");
+    ol.appendChild(card(x, 0, false, false, false));
+    box.append(head, ol);
+    box.hidden = false;
+  }
+
   /* ---------- ربط الواجهة ---------- */
   function init() {
     bar = el("div", "cmp-bar");
@@ -271,6 +413,8 @@
     backdropClose(dlg);
     syncCmp();
 
+    trackVisit();
+    watchSearch();
     watchMaintenance();
     setInterval(() => { if (!document.hidden) watchMaintenance(); }, 60000);
   }
@@ -278,6 +422,9 @@
   window.Features = {
     priceTag,
     isDrop,
+    track,
+    // اختيار المدير: بيجي من /api/site (ممكن يوصل قبل الأسعار أو بعدها، فبنحاول في الحالتين)
+    onSite(o) { featured = o && o.featured && o.featured.key ? o.featured : null; paintFeatured(); },
     // أزرار «قارن» و«بلّغ» على كل كارت
     actions(acts, x) {
       const k = pkey(x);
@@ -285,11 +432,16 @@
       c.dataset.k = k;
       c.setAttribute("aria-pressed", String(cmp.includes(k)));
       if (cmp.includes(k)) c.lastChild.textContent = "في المقارنة";
-      c.addEventListener("click", () => toggleCmp(x));
+      c.addEventListener("click", () => { const adding = !cmp.includes(k); toggleCmp(x); if (adding && cmp.includes(k)) track("cmp", x); });
+      const bell = actBtn("bell", ICON_BELL, "نبّهني");
+      bell.dataset.k = k;
+      bell.title = "نبّهني لو سعر الموبايل ده نزل لرقم تحدده";
+      paintBell(bell, x);
+      bell.addEventListener("click", () => openAlert(x, bell));
       const rp = actBtn("rep", ICON_FLAG, "بلّغ");
       rp.title = "بلّغ عن سعر أو معلومة غلط في الموبايل ده";
       rp.addEventListener("click", () => openReport(x));
-      acts.append(c, rp);
+      acts.append(c, bell, rp);
     },
     // بعد تحميل الأسعار: نظبط شارة «نزل سعرها» وننضّف المقارنة من موبايلات اتشالت
     onData(list) {
@@ -299,6 +451,8 @@
       const alive = new Set(list.map(pkey));
       for (let i = cmp.length - 1; i >= 0; i--) if (!alive.has(cmp[i])) cmp.splice(i, 1);
       syncCmp();
+      paintAlerts(list);
+      paintFeatured();
     },
   };
   init();

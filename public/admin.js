@@ -63,14 +63,17 @@ $("cfNo").addEventListener("click", () => $("confirmDlg").close("no"));
 });
 
 /* ---------- الدخول والتبويبات ---------- */
-const TABS = ["phones", "upload", "storage", "site", "reports", "settings"];
+const TABS = ["overview", "phones", "upload", "storage", "site", "reports", "settings"];
 function showTab(name, keepScroll) {
-  if (!TABS.includes(name)) name = "phones";
+  if (!TABS.includes(name)) name = "overview";
   TABS.forEach((t) => {
     $("p-" + t).hidden = t !== name;
     document.querySelector('[data-tab="' + t + '"]').setAttribute("aria-selected", String(t === name));
   });
   history.replaceState(null, "", "#" + name);
+  if (name === "overview") loadOverview();
+  if (name === "upload") loadBulkLast();
+  if (name === "site") loadFeatured();
   if (name === "storage") loadStorage();
   if (name === "settings") loadSettings();
   if (name === "reports") loadReports();
@@ -296,7 +299,7 @@ async function loadPhones() {
     const { phones, last } = await api("/api/admin/phones");
     allPhones = phones; lastUpload = last;
     [...sel].forEach((id) => { if (!phones.some((p) => p.id === id)) sel.delete(id); });
-    paintStats(); paintBrands(); renderPhones();
+    paintStats(); paintBrands(); renderPhones(); paintBulkBrands(); paintFeaturedOptions();
     if (!$("p-reports").hidden) loadReports(); // عشان زر «تعديل الموبايل» في البلاغات يظهر
   } catch { /* لو الجلسة انتهت، api() بيعرض شاشة الدخول */ }
 }
@@ -353,7 +356,7 @@ async function savePhone(again) {
       toast("تمت إضافة «" + r.phone.name + "»");
       if (again) { fillForm(null, true); $("fName").focus(); } else closePhone();
     }
-    paintStats(); paintBrands(); renderPhones();
+    paintStats(); paintBrands(); renderPhones(); paintBulkBrands(); paintFeaturedOptions();
   } catch (e) { say($("editMsg"), e.message, "bad"); $("editMsg").scrollIntoView({ block: "nearest" }); }
   finally { $("editSave").disabled = $("editSaveNew").disabled = false; }
 }
@@ -439,108 +442,13 @@ function showSummary(r) {
   });
   $("rejBox").hidden = !(r.rejected && r.rejected.length);
 }
-/* رفع على قطع: كل قطعة بتتحفظ فورًا وبتظهر في القائمة قبل ما الملف يخلص */
-const CHUNK_BYTES = 1.5 * 1024 * 1024, CHUNK_ROWS = 1000;
-let upCancel = false;
-const newUploadId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
-
-function csvChunks(text) {
-  text = text.replace(/^\uFEFF/, "");
-  const recs = []; let start = 0, inQ = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    if (c === 34) inQ = !inQ;
-    else if (c === 10 && !inQ) { recs.push(text.slice(start, i)); start = i + 1; }
-  }
-  if (start < text.length) recs.push(text.slice(start));
-  const clean = recs.map((r) => r.replace(/\r$/, "")).filter((r) => r.trim() !== "");
-  if (clean.length < 2) throw new Error("الملف فاضي أو فيه سطر العناوين بس");
-  const header = clean[0], out = [];
-  let cur = [], bytes = 0, before = 0;
-  for (let k = 1; k < clean.length; k++) {
-    cur.push(clean[k]); bytes += clean[k].length + 1;
-    if (bytes >= CHUNK_BYTES || cur.length >= CHUNK_ROWS || k === clean.length - 1) {
-      out.push({ text: header + "\n" + cur.join("\n"), offset: before, count: cur.length, ext: "csv" });
-      before += cur.length; cur = []; bytes = 0;
-    }
-  }
-  return out;
-}
-function jsonChunks(text) {
-  let data;
-  try { data = JSON.parse(text); } catch { throw new Error("ملف JSON غير صالح"); }
-  if (!Array.isArray(data)) data = data.phones || data.items || data.data;
-  if (!Array.isArray(data)) throw new Error("ملف JSON لازم يكون مصفوفة موبايلات");
-  const out = []; let cur = [], bytes = 0, before = 0;
-  data.forEach((o, k) => {
-    const s = JSON.stringify(o); cur.push(s); bytes += s.length + 1;
-    if (bytes >= CHUNK_BYTES || cur.length >= CHUNK_ROWS || k === data.length - 1) {
-      out.push({ text: "[" + cur.join(",") + "]", offset: before, count: cur.length, ext: "json" });
-      before += cur.length; cur = []; bytes = 0;
-    }
-  });
-  return out;
-}
-async function packChunk(c) {
-  const blob = new Blob([c.text], { type: "text/plain" });
-  if (window.CompressionStream) return new Response(blob.stream().pipeThrough(new CompressionStream("gzip"))).blob();
-  return blob;
-}
-async function sendChunk(c, dry, uploadId) {
+function send(dry) {
   const fd = new FormData();
-  fd.append("mode", mode()); fd.append("dry", dry ? "1" : "0"); fd.append("part", "1");
-  fd.append("uploadId", uploadId); fd.append("lineOffset", String(c.offset));
-  fd.append("file", await packChunk(c), "chunk." + c.ext);
-  let lastErr;
-  for (let t = 0; t < 3; t++) {
-    try { return await api("/api/admin/upload", { method: "POST", body: fd }); }
-    catch (e) {
-      if (e.data?.rejected) return { total: 0, added: 0, updated: 0, rejectedCount: e.data.rejectedCount ?? e.data.rejected.length, rejected: e.data.rejected, priceChanged: 0, priceDrops: 0, priceRises: 0 };
-      if (e.message === "حصل خطأ في السيرفر" || /fetch|network/i.test(e.message)) { lastErr = e; await new Promise((r) => setTimeout(r, 1500 * (t + 1))); continue; }
-      throw e;
-    }
-  }
-  throw lastErr;
+  fd.append("mode", mode());
+  fd.append("dry", dry ? "1" : "0");
+  fd.append("file", $("file").files[0]);
+  return api("/api/admin/upload", { method: "POST", body: fd });
 }
-let phonesRefreshing = false;
-async function refreshPhonesLive() { if (phonesRefreshing) return; phonesRefreshing = true; try { await loadPhones(); } finally { phonesRefreshing = false; } }
-
-async function send(dry) {
-  const f = $("file").files[0];
-  const text = await f.text();
-  const chunks = (/\.json$/i.test(f.name) || /^\s*[\[{]/.test(text)) ? jsonChunks(text) : csvChunks(text);
-  const uploadId = newUploadId();
-  const acc = { total: 0, added: 0, updated: 0, removed: 0, rejectedCount: 0, rejected: [], priceChanged: 0, priceDrops: 0, priceRises: 0 };
-  const all = chunks.reduce((s, c) => s + c.count, 0);
-  let done = 0;
-  upCancel = false;
-  $("upProg").hidden = false; $("upBar").style.width = "0%";
-  try {
-    for (let i = 0; i < chunks.length; i++) {
-      if (upCancel) {
-        const e = new Error(dry ? "اتوقف الفحص." : "اتوقف الرفع. اللي اتحفظ قبل الإيقاف (" + fmt(acc.total) + " موبايل) فضل على الموقع.");
-        e.data = { rejected: acc.rejected }; throw e;
-      }
-      $("upProgTxt").textContent = (dry ? "فحص" : "رفع") + " القطعة " + fmt(i + 1) + " من " + fmt(chunks.length) + " · " + fmt(done) + " / " + fmt(all) + " صف";
-      const r = await sendChunk(chunks[i], dry, uploadId);
-      ["total", "added", "updated", "rejectedCount", "priceChanged", "priceDrops", "priceRises"].forEach((k) => { acc[k] += r[k] || 0; });
-      if (acc.rejected.length < 50) acc.rejected.push(...(r.rejected || []).slice(0, 50 - acc.rejected.length));
-      done += chunks[i].count;
-      $("upBar").style.width = Math.round((done / all) * 100) + "%";
-      showSummary(acc);                                  // الأرقام بتتحدّث لحظيًا
-      if (!dry) refreshPhonesLive();                     // الموبايلات الجديدة بتظهر في القائمة فورًا
-    }
-    if (!dry) {
-      const fin = await api("/api/admin/upload-finish", jsonOpts("POST", { uploadId, mode: mode(), file: $("file").files[0].name, total: acc.total }));
-      acc.removed = fin.removed || 0;
-      await refreshPhonesLive();
-    }
-    $("upProgTxt").textContent = "خلص: " + fmt(done) + " صف";
-    return acc;
-  } finally { setTimeout(() => { $("upProg").hidden = true; }, 2500); }
-}
-$("upStop").addEventListener("click", () => { upCancel = true; $("upProgTxt").textContent = "بيتوقف بعد القطعة الحالية…"; });
-
 $("check").addEventListener("click", async () => {
   $("check").disabled = true;
   try {
@@ -1121,3 +1029,270 @@ async function openHistory(p) {
   } catch (e) { $("histDlg").close(); toast(e.message, "bad"); }
 }
 $("hsClose").addEventListener("click", () => $("histDlg").close());
+
+
+/* ================= نظرة عامة: إحصائيات الزوار + جودة البيانات + آخر نشاط ================= */
+const NS = "http://www.w3.org/2000/svg";
+const svgEl = (tag, attrs, cls) => {
+  const n = document.createElementNS(NS, tag);
+  Object.entries(attrs || {}).forEach(([k, v]) => n.setAttribute(k, String(v)));
+  if (cls) n.setAttribute("class", cls);
+  return n;
+};
+const USAGE_LABEL = {
+  best: "الأفضل تقييمًا (متوازن)", gaming: "ألعاب (أقوى معالج)", camera: "تصوير (أعلى كاميرا)", value: "أحسن قيمة مقابل السعر",
+  "price-asc": "الأرخص أولًا", "price-desc": "الأغلى أولًا", ram: "الأعلى رامًا", storage: "الأكبر تخزينًا", date: "الأحدث سعرًا",
+};
+let anDays = 14, ovData = null, anData = null;
+
+function paintKpis() {
+  const box = $("ovStats");
+  box.replaceChildren();
+  const t = ovData?.totals;
+  const rows = [];
+  if (t) rows.push(["عدد الموبايلات", fmt(t.phones), fmt(t.brands) + " شركة · من " + fmt(t.min) + " إلى " + fmt(t.max) + " جنيه", "", null]);
+  if (anData) rows.push(["زيارات آخر " + fmt(anData.days) + " يوم", fmt(anData.totals.visits), fmt(anData.totals.searches) + " عملية بحث بميزانية", "", null]);
+  if (t) rows.push(["بلاغات مفتوحة", fmt(t.openReports), t.openReports ? "اضغط للمراجعة" : "مفيش بلاغات", t.openReports ? "warn" : "", () => showTab("reports")]);
+  if (ovData) rows.push(["بيانات محتاجة مراجعة", fmt(ovData.issues), ovData.issues ? "اضغط لعرض التفاصيل" : "كله سليم", ovData.issues ? "warn" : "", () => $("ovQuality").scrollIntoView({ behavior: "smooth", block: "start" })]);
+  rows.forEach(([k, v, sub, cls, fn]) => {
+    const d = el(fn ? "button" : "div", undefined, "a-stat " + cls);
+    if (fn) { d.type = "button"; d.addEventListener("click", fn); }
+    d.append(el("span", k), el("b", v), el("small", sub));
+    box.appendChild(d);
+  });
+}
+
+function paintChart(series) {
+  const box = $("anChart");
+  box.replaceChildren();
+  const W = 640, H = 176, padB = 24, padT = 10, n = series.length, area = H - padB - padT;
+  const max = Math.max(1, ...series.map((s) => Math.max(s.visits, s.searches)));
+  const svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "رسم بياني للزيارات وعمليات البحث اليومية" });
+  [0.5, 1].forEach((f) => { const y = H - padB - area * f; svg.appendChild(svgEl("line", { x1: 0, x2: W, y1: y, y2: y }, "an-grid")); });
+  const t = svgEl("text", { x: 2, y: padT - 1 }, "an-lbl"); t.textContent = fmt(max); svg.appendChild(t);
+  const slot = W / n, bw = Math.max(3, Math.min(22, slot * 0.36)), every = Math.ceil(n / 8);
+  series.forEach((s, i) => {
+    const cx = slot * i + slot / 2;
+    [["visits", "v", cx - bw - 1, "زيارات"], ["searches", "s", cx + 1, "عمليات بحث"]].forEach(([k, c, x, lbl]) => {
+      const v = s[k], h = v ? Math.max(2, (area * v) / max) : 0;
+      const r = svgEl("rect", { x, y: H - padB - h, width: bw, height: h, rx: 2 }, "an-bar " + c);
+      const tt = svgEl("title"); tt.textContent = s.day + " · " + lbl + ": " + fmt(v); r.appendChild(tt);
+      svg.appendChild(r);
+    });
+    if (i % every === 0 || i === n - 1) {
+      const [, m, d] = s.day.split("-");
+      const lb = svgEl("text", { x: cx, y: H - 6, "text-anchor": "middle" }, "an-lbl");
+      lb.textContent = Number(d) + "/" + Number(m);
+      svg.appendChild(lb);
+    }
+  });
+  box.appendChild(svg);
+}
+
+function barRows(box, rows, labelOf) {
+  box.replaceChildren();
+  if (!rows.length) { box.appendChild(el("p", "لسه مفيش بيانات كفاية.", "summary")); return; }
+  const max = Math.max(...rows.map((r) => r.n));
+  rows.forEach((r) => {
+    const row = el("div", undefined, "an-bar-row");
+    const tr = el("u", undefined, "an-track"), f = el("i");
+    f.style.setProperty("--w", Math.max(4, Math.round((r.n / max) * 100)) + "%");
+    tr.appendChild(f);
+    row.append(el("span", labelOf(r), "an-bl"), tr, el("b", fmt(r.n), "an-bn"));
+    box.appendChild(row);
+  });
+}
+
+function paintAnalytics(an) {
+  anData = an;
+  const t = an.totals;
+  $("anSub").textContent = t.visits || t.searches ? "آخر " + fmt(an.days) + " يوم: " + fmt(t.visits) + " زيارة، " + fmt(t.searches) + " بحث، " + fmt(t.cmp) + " مقارنة، " + fmt(t.fav) + " إضافة للمفضلة" : "لسه مفيش بيانات: الإحصائيات بتبدأ تتجمّع من أول زيارة بعد التحديث.";
+  paintChart(an.series);
+  barRows($("anBudgets"), an.budgets, (r) => "حتى " + fmt(r.budget) + " جنيه");
+  barRows($("anUsage"), an.usage.slice(0, 5), (r) => USAGE_LABEL[r.usage] || r.usage);
+  const ol = $("anPhones");
+  ol.replaceChildren();
+  if (!an.phones.length) ol.appendChild(el("li", "لسه مفيش بيانات كفاية.", "summary"));
+  an.phones.forEach((p) => {
+    const li = el("li");
+    const parts = [["cmp", "قارنوه"], ["fav", "حفظوه"], ["share", "شاركوه"], ["alert", "فعّلوا تنبيه له"]].filter(([k]) => p[k]).map(([k, l]) => l + " " + fmt(p[k]) + " مرة");
+    li.append(el("b", p.name), el("small", parts.join(" · "), "summary"));
+    ol.appendChild(li);
+  });
+  paintKpis();
+}
+
+function paintQuality(groups) {
+  const box = $("ovQuality");
+  box.replaceChildren();
+  const bad = groups.filter((g) => g.count > 0);
+  $("qSub").textContent = bad.length ? "اضغط على أي موبايل لتعديله مباشرة" : "";
+  if (!bad.length) { box.appendChild(el("div", "✓ كل بيانات الموبايلات سليمة: سعر محدّث ومعالج وكاميرا وصورة ورابط مصدر.", "a-empty ok")); return; }
+  bad.forEach((g) => {
+    const blk = el("div", undefined, "q-block");
+    const h = el("div", undefined, "q-head");
+    h.append(el("b", g.label), el("span", fmt(g.count), "pill ok"));
+    blk.append(h, el("p", g.hint, "summary"));
+    const chips = el("div", undefined, "chips q-chips");
+    g.items.forEach((it) => {
+      const b = el("button", it.brand + " · " + it.name, "chip");
+      b.type = "button";
+      b.addEventListener("click", () => {
+        const p = allPhones.find((x) => x.id === it.id);
+        if (p) openPhone(p); else toast("حدّث الصفحة وجرّب تاني", "bad");
+      });
+      chips.appendChild(b);
+    });
+    if (g.count > g.items.length) chips.appendChild(el("span", "و" + fmt(g.count - g.items.length) + " كمان", "summary"));
+    blk.appendChild(chips);
+    box.appendChild(blk);
+  });
+}
+
+function paintWeek(ov) {
+  const box = $("ovWeek");
+  box.replaceChildren();
+  const w = ov.week;
+  const pills = el("div", undefined, "an-pills");
+  pills.append(el("span", "↓ نزل سعر " + fmt(w.drops), "pill ok"), el("span", "↑ زاد سعر " + fmt(w.rises), "pill bad"), el("span", "+ اتضاف " + fmt(w.added), "pill"));
+  box.appendChild(pills);
+  if (w.recent.length) {
+    const ul = el("ul", undefined, "an-audit");
+    w.recent.forEach((r) => {
+      const li = el("li");
+      li.append(el("span", fmtWhen(r.at), "an-when"), el("span", r.brand + " " + r.name + ": " + fmt(r.from) + " ← " + fmt(r.to) + " جنيه"));
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+  } else box.appendChild(el("p", "مفيش تغيّر في الأسعار الأسبوع ده.", "summary"));
+  if (ov.featured) box.appendChild(el("p", "⭐ اختيار صاحب الموقع حاليًا: " + ov.featured.name, "summary"));
+}
+
+function paintAudit(items) {
+  const ul = $("ovAudit");
+  ul.replaceChildren();
+  if (!items.length) { ul.appendChild(el("li", "لسه مفيش عمليات مسجّلة.", "summary")); return; }
+  items.forEach((a) => {
+    const li = el("li");
+    li.append(el("span", fmtWhen(a.at), "an-when"), el("span", a.what), el("small", iso(a.ip || ""), "summary"));
+    ul.appendChild(li);
+  });
+}
+
+async function loadOverview() {
+  try {
+    const [ov, an] = await Promise.all([api("/api/admin/overview"), api("/api/admin/analytics?days=" + anDays)]);
+    ovData = ov;
+    paintQuality(ov.quality); paintWeek(ov); paintAudit(ov.audit);
+    paintAnalytics(an);
+  } catch { $("anSub").textContent = "تعذّر تحميل الإحصائيات، جرّب تاني."; }
+}
+$("anRange").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-d]");
+  if (!b) return;
+  anDays = Number(b.dataset.d);
+  $("anRange").querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c === b)));
+  try { paintAnalytics(await api("/api/admin/analytics?days=" + anDays)); } catch { toast("تعذّر تحميل الإحصائيات", "bad"); }
+});
+
+/* ================= تعديل الأسعار بنسبة ================= */
+let bkPrev = null;
+function bkOpts() { return { percent: $("bkPct").value, round: Number($("bkRound").value), brand: $("bkBrand").value, touchDate: $("bkDate").checked }; }
+function bkReset() { bkPrev = null; $("bkApply").disabled = true; $("bkBox").hidden = true; say($("bkMsg"), ""); }
+["bkBrand", "bkRound", "bkDate"].forEach((id) => $(id).addEventListener("change", bkReset));
+$("bkPct").addEventListener("input", bkReset);
+
+function paintBulkBrands() {
+  const sel = $("bkBrand"), cur = sel.value;
+  const brands = [...new Set(allPhones.map((p) => p.brand))].sort((a, b) => a.localeCompare(b, "ar"));
+  sel.replaceChildren(new Option("كل الشركات", ""));
+  brands.forEach((b) => sel.appendChild(new Option(b, b)));
+  sel.value = brands.includes(cur) ? cur : "";
+}
+async function loadBulkLast() {
+  try {
+    const { last } = await api("/api/admin/bulk-price");
+    $("bkUndo").hidden = !last;
+    const n = $("bkLast");
+    n.hidden = !last;
+    if (last) n.textContent = "آخر تعديل جماعي: " + fmtWhen(last.at) + " · " + (last.percent > 0 ? "+" : "") + last.percent + "% على " + (last.brand || "كل الشركات") + " · " + fmt(last.count) + " موبايل.";
+  } catch { /* مش حرج */ }
+}
+$("bkPreview").addEventListener("click", async () => {
+  bkReset();
+  $("bkPreview").disabled = true;
+  try {
+    const r = await api("/api/admin/bulk-price", jsonOpts("POST", { ...bkOpts(), dry: true }));
+    bkPrev = r;
+    const body = $("bkBody");
+    body.replaceChildren();
+    r.sample.forEach((x) => {
+      const tr = el("tr");
+      tr.append(el("td", x.brand + " · " + x.name), el("td", fmt(x.old)), el("td", fmt(x.next)));
+      body.appendChild(tr);
+    });
+    $("bkBox").hidden = !r.sample.length;
+    if (!r.changed) { say($("bkMsg"), "مفيش موبايل هيتغيّر سعره بالإعدادات دي (جرّب نسبة أكبر أو تقريب أقل).", "bad"); return; }
+    const diff = r.sumNew - r.sumOld;
+    say($("bkMsg"), "هيتغيّر سعر " + fmt(r.changed) + " موبايل من " + fmt(r.matched) + (r.skipped ? " (" + fmt(r.skipped) + " اتخطّوا: التغيير بيصغر عن التقريب أو السعر هيخرج عن الحدود)" : "") + ". مجموع الأسعار: " + (diff > 0 ? "+" : "") + fmt(diff) + " جنيه. الجدول بيعرض أول " + fmt(r.sample.length) + ".", "ok");
+    $("bkApply").disabled = false;
+  } catch (e) { say($("bkMsg"), e.message, "bad"); }
+  finally { $("bkPreview").disabled = false; }
+});
+$("bkApply").addEventListener("click", async () => {
+  if (!bkPrev || !bkPrev.changed) return;
+  const r = bkPrev;
+  if (!(await ask("تطبيق التعديل على الموقع؟", "هيتغيّر سعر " + fmt(r.changed) + " موبايل بنسبة " + (r.percent > 0 ? "+" : "") + r.percent + "%، والزوار هيشوفوا الأسعار الجديدة خلال دقيقة. تقدر تتراجع بعدها.", "تطبيق"))) return;
+  $("bkApply").disabled = true;
+  try {
+    const res = await api("/api/admin/bulk-price", jsonOpts("POST", { ...bkOpts(), dry: false }));
+    toast("اتغيّر سعر " + fmt(res.applied) + " موبايل");
+    bkReset(); $("bkPct").value = "";
+    loadPhones(); loadBulkLast();
+  } catch (e) { say($("bkMsg"), e.message, "bad"); $("bkApply").disabled = false; }
+});
+$("bkUndo").addEventListener("click", async () => {
+  if (!(await ask("التراجع عن آخر تعديل جماعي؟", "هنرجّع الأسعار زي ما كانت قبل التعديل، لكن بس للموبايلات اللي سعرها لسه زي ما اتغيّر (اللي عدّلته بعدها بإيدك مش هيتأثر).", "تراجع"))) return;
+  try {
+    const r = await api("/api/admin/bulk-price/undo", { method: "POST" });
+    toast("رجّعنا سعر " + fmt(r.restored) + " موبايل" + (r.skipped ? " (" + fmt(r.skipped) + " اتعدّلوا بعدها فسبناهم)" : ""));
+    bkReset(); loadPhones(); loadBulkLast();
+  } catch (e) { toast(e.message, "bad"); }
+});
+
+/* ================= اختيار صاحب الموقع ================= */
+let ftCur = "";
+function paintFtCount() { $("ftNoteC").textContent = [...$("ftNote").value].length + " / 140"; }
+$("ftNote").addEventListener("input", paintFtCount);
+function paintFeaturedOptions() {
+  const sel = $("ftPhone"), cur = sel.value || ftCur;
+  sel.replaceChildren(new Option("— من غير اختيار —", ""));
+  const byBrand = new Map();
+  allPhones.forEach((p) => { if (!byBrand.has(p.brand)) byBrand.set(p.brand, []); byBrand.get(p.brand).push(p); });
+  [...byBrand.keys()].sort((a, b) => a.localeCompare(b, "ar")).forEach((b) => {
+    const g = document.createElement("optgroup");
+    g.label = b;
+    byBrand.get(b).forEach((p) => g.appendChild(new Option(p.name + " · " + fmt(p.ram) + "/" + fmt(p.storage) + "GB · " + fmt(p.price) + " جنيه", p.id)));
+    sel.appendChild(g);
+  });
+  sel.value = [...sel.options].some((o) => o.value === cur) ? cur : "";
+}
+async function loadFeatured() {
+  try {
+    const f = await api("/api/admin/featured");
+    ftCur = f.phone ? f.phone.id : "";
+    $("ftNote").value = f.note || "";
+    paintFeaturedOptions(); paintFtCount();
+  } catch { /* مش حرج */ }
+}
+async function saveFeatured(clear) {
+  say($("ftMsg"), "");
+  try {
+    const r = await api("/api/admin/featured", jsonOpts("PUT", { id: clear ? "" : $("ftPhone").value, note: clear ? "" : $("ftNote").value }));
+    ftCur = r.phone ? r.phone.id : "";
+    if (clear) { $("ftNote").value = ""; $("ftPhone").value = ""; paintFtCount(); }
+    say($("ftMsg"), r.phone ? "اتحفظ. بيظهر فوق النتائج في الصفحة الرئيسية خلال دقيقة تقريبًا." : "اتشال الاختيار.", "ok");
+  } catch (e) { say($("ftMsg"), e.message, "bad"); }
+}
+$("ftSave").addEventListener("click", () => { if (!$("ftPhone").value) { say($("ftMsg"), "اختار موبايل الأول (أو اضغط «إزالة الاختيار»).", "bad"); return; } saveFeatured(false); });
+$("ftClear").addEventListener("click", () => saveFeatured(true));
