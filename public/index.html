@@ -114,6 +114,7 @@
 <link rel="preload" href="/api/site" as="fetch" crossorigin>
 <link rel="stylesheet" href="/style.css?v=10">
 <link rel="stylesheet" href="/features.css?v=3">
+<link rel="stylesheet" href="/chat.css?v=1">
 <script src="/theme.js?v=2"></script>
 </head>
 <body>
@@ -127,7 +128,7 @@
     <div class="hdr-in">
       <a class="logo" href="/" aria-label="أفضل موبايل بسعرك"><span class="logo-mark"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="9" y="3" width="14" height="26" rx="4" stroke="currentColor" stroke-width="2.4"/><path d="M13.5 7h5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M13 20l2.5 2.5L20 17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>بسعرك</span></a>
       <nav class="hdr-links" aria-label="التنقل">
-        <a href="#search">البحث</a><a href="#why">المميزات</a><a href="#how">كيف نرتّب</a><a href="#owner">صاحب الموقع</a><a href="#faq">الأسئلة</a>
+        <a href="#search">البحث</a><a href="#why">المميزات</a><a href="#how">كيف نرتّب</a><a href="#owner">صاحب الموقع</a><a href="#faq">الأسئلة</a><a href="#messages" data-chat>الرسائل<em class="chat-dot" data-chat-dot hidden></em></a>
       </nav>
       <div class="hdr-end">
         <button class="icon-btn" id="themeBtn" type="button" aria-label="تبديل الثيم">
@@ -141,6 +142,7 @@
     <div class="menu-panel" id="menuPanel">
       <nav class="menu-sheet" aria-label="قائمة الموبايل">
         <a href="#search"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></i><span>البحث</span><b aria-hidden="true">‹</b></a><a href="#why"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/></svg></i><span>المميزات</span><b aria-hidden="true">‹</b></a><a href="#how"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg></i><span>كيف نرتّب</span><b aria-hidden="true">‹</b></a><a href="#owner"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/></svg></i><span>صاحب الموقع</span><b aria-hidden="true">‹</b></a><a href="#faq"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-.9.6-1.5 1-1.5 2M12 17h.01"/></svg></i><span>الأسئلة</span><b aria-hidden="true">‹</b></a>
+        <a href="#messages" data-chat><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 01-11.6 7.1L4 20.5l1.5-4.6A8 8 0 1121 12z"/></svg></i><span>الرسائل<em class="chat-dot" data-chat-dot hidden></em></span><b aria-hidden="true">‹</b></a>
         <a class="btn menu-cta" href="#search">ابدأ البحث بميزانيتك</a>
       </nav>
     </div>
@@ -431,6 +433,8 @@
 <script src="/lightbox.js?v=1"></script>
 <script src="/app.js?v=10"></script>
 <script src="/features.js?v=4"></script>
+<script src="/chat-core.js?v=1"></script>
+<script src="/chat.js?v=1"></script>
 <script src="/nav.js?v=1" defer></script>
 </body>
 </html>

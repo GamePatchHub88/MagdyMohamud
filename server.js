@@ -13,6 +13,7 @@ const maint = require("./lib/maintenance");
 const { validateReport, createLimiter, REASONS } = require("./lib/reports");
 const bulk = require("./lib/bulk");
 const analytics = require("./lib/analytics");
+const chat = require("./lib/chat");
 
 const {
   MONGODB_URI,
@@ -55,12 +56,12 @@ app.use((req, res, next) => {
   res.setHeader(
     "Content-Security-Policy",
     "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; " +
-      "font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'; " +
+      "font-src https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self'; " +
       "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
   );
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "same-origin");
-  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
   if (NODE_ENV === "production") res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   next();
 });
@@ -212,7 +213,7 @@ app.post("/api/admin/logout-all", requireAdmin, async (req, res, next) => {
 });
 
 /* ---------- قاعدة البيانات ---------- */
-let phones, meta, dbh, priceHistory, reports, stats;
+let phones, meta, dbh, priceHistory, reports, stats, chats, chatMsgs;
 let dbReady = null;
 let idxReady = Promise.resolve();
 // اتصال كسول ومُخزَّن: على Vercel كل instance بيتصل مرة واحدة ويعيد استخدامه
@@ -228,6 +229,8 @@ function getDb() {
       priceHistory = db.collection("priceHistory");
       reports = db.collection("reports");
       stats = db.collection("analytics");
+      chats = db.collection("chats");
+      chatMsgs = db.collection("chatMsgs");
       // الفهارس بتتعمل مرة في الخلفية: مش لازم الزوار يستنوها (كانت بتأخّر أول طلب بعد كل تشغيل بارد)
       idxReady = Promise.all([
         phones.createIndex({ key: 1 }, { unique: true }),
@@ -238,6 +241,10 @@ function getDb() {
         reports.createIndex({ status: 1, at: -1 }),
         reports.createIndex({ doneAt: 1 }, { expireAfterSeconds: 90 * 86400 }),
         stats.createIndex({ at: 1 }, { expireAfterSeconds: 200 * 86400 }), // إحصائيات الزوار اليومية
+        // الرسائل: المحادثة بتتمسح بعد 90 يوم من آخر نشاط، ورسائلها بعد 90 يوم من إرسالها
+        chats.createIndex({ last: 1 }, { expireAfterSeconds: 90 * 86400, name: "chat_ttl" }),
+        chatMsgs.createIndex({ cid: 1, n: 1 }),
+        chatMsgs.createIndex({ at: 1 }, { expireAfterSeconds: 90 * 86400, name: "chatmsg_ttl" }),
       ]).catch((e) => console.error("createIndex:", e.message));
     })().catch((e) => { dbReady = null; throw e; });
   }
@@ -560,6 +567,7 @@ const AUDIT_LABELS = [
   ["POST", /^\/bulk-price$/, (req) => (req.body?.dry === true ? null : "تعديل أسعار جماعي بنسبة " + String(req.body?.percent) + "%" + (req.body?.brand ? " (" + String(req.body.brand) + ")" : ""))],
   ["POST", /^\/bulk-price\/undo$/, "تراجع عن آخر تعديل جماعي للأسعار"],
   ["PUT", /^\/featured$/, "تغيير «اختيار المدير» في الصفحة الرئيسية"],
+  ["DELETE", /^\/chats\/[^/]+$/, "حذف محادثة من الرسائل"],
 ];
 app.use("/api/admin", (req, res, next) => {
   if (req.method === "GET") return next();
@@ -1126,6 +1134,194 @@ app.get("/api/admin/backup.json", requireAdmin, async (req, res, next) => {
     res.json({ exportedAt: new Date(), phones: list, owner: strip(owner), seo: strip(seoDoc), banner: strip(banner), maintenance: strip(maintDoc), featured: strip(featDoc), lastUpload: strip(last) });
   } catch (e) { next(e); }
 });
+
+/* ---------- الرسائل: الزائر يكتب اسمه ويراسل المدير (نص / صورة / رسالة صوتية) ----------
+   - الزائر مش بيسجّل دخول: بيبدأ محادثة باسمه فياخد معرّف + سر عشوائي بيتخزّن في متصفحه (والسيرفر بيحتفظ بالبصمة بس).
+   - المدير بيشوف كل المحادثات من لوحة المدير ويرد بنفس الأنواع.
+   - التحديث بالاستعلام الدوري (polling) عشان يشتغل على Vercel من غير WebSocket.
+   - الملفات (صور وصوت) محفوظة في MongoDB مع الرسالة، ورابط كل ملف موقّع (HMAC) فينفع في <img> و<audio>. */
+const chatStartLimiter = createLimiter(6, 3600 * 1000);
+const chatSendLimiter = createLimiter(40, 600 * 1000);
+const chatFileLimiter = createLimiter(15, 3600 * 1000);
+const chatUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: chat.LIMITS.fileMax, files: 1, fields: 6, fieldSize: 8 * 1024 } });
+const chatFile = (req, res, next) =>
+  chatUpload.single("file")(req, res, (e) => {
+    if (!e) return next();
+    if (e instanceof multer.MulterError) return res.status(400).json({ error: e.code === "LIMIT_FILE_SIZE" ? "الملف أكبر من 3 ميجا" : "مشكلة في رفع الملف" });
+    next(e);
+  });
+const sha256 = (v) => crypto.createHash("sha256").update(String(v)).digest("hex");
+const fileTok = (mid) => sign("chatfile|" + mid).slice(0, 24);
+const noStore = (res) => res.setHeader("Cache-Control", "no-store");
+
+const chatMsgOut = (m) => ({
+  n: m.n, from: m.from, type: m.type, text: m.text || "", at: m.at, dur: m.dur || 0,
+  url: m.type === "text" ? null : `/api/chat/file/${m._id}?t=${fileTok(String(m._id))}`,
+});
+
+// يحفظ رسالة جديدة في محادثة ويحدّث عدّادات غير المقروء
+async function chatSave(c, from, built) {
+  const upd = await chats.findOneAndUpdate({ _id: c._id }, { $inc: { seq: 1 } }, { returnDocument: "after", projection: { seq: 1 } });
+  if (!upd) return null;
+  const at = new Date();
+  const doc = { cid: c._id, n: upd.seq, from, at, ...built.doc };
+  if (built.bin) doc.bin = new Binary(built.bin);
+  await chatMsgs.insertOne(doc);
+  await chats.updateOne(
+    { _id: c._id },
+    { $set: { last: at, lastText: chat.previewOf(built.doc), lastFrom: from }, $inc: from === "v" ? { unA: 1 } : { unV: 1 } }
+  );
+  return doc;
+}
+
+async function chatAuth(req, res, next) {
+  try {
+    const id = req.params.cid;
+    const secret = String(req.headers["x-chat-secret"] || "");
+    const c = ObjectId.isValid(id) && secret ? await chats.findOne({ _id: new ObjectId(id) }) : null;
+    if (!c || !safeEq(sha256(secret), c.sh)) return res.status(404).json({ error: "المحادثة مش موجودة", gone: true });
+    req.chat = c;
+    next();
+  } catch (e) { next(e); }
+}
+
+// بداية محادثة: الزائر بيكتب اسمه
+app.post("/api/chat/start", async (req, res, next) => {
+  try {
+    noStore(res);
+    if (chat.cleanName(req.body?.website)) return res.json({ ok: true }); // حقل مخفي ضد الروبوتات
+    const name = chat.cleanName(req.body?.name);
+    if (!name) return res.status(400).json({ error: "اكتب اسمك (من " + chat.LIMITS.nameMin + " لـ " + chat.LIMITS.nameMax + " حرف)" });
+    const ih = ipHash(req.ip);
+    if (!chatStartLimiter(ih)) return res.status(429).json({ error: "محاولات كتير، جرّب بعد ساعة" });
+    if ((await chats.estimatedDocumentCount()) >= 3000) return res.status(503).json({ error: "الرسائل مش متاحة حاليًا، جرّب بعد شوية" });
+    const secret = crypto.randomBytes(24).toString("hex");
+    const now = new Date();
+    const r = await chats.insertOne({ name, sh: sha256(secret), ih, at: now, last: now, lastText: "", lastFrom: "", seq: 0, unA: 0, unV: 0, aSeen: 0, vSeen: 0 });
+    res.status(201).json({ ok: true, cid: String(r.insertedId), secret, name });
+  } catch (e) { next(e); }
+});
+
+// رسائل المحادثة للزائر (after = رقم آخر رسالة معروفة، open=1 يعني الزائر فاتح النافذة فنعتبرها مقروءة)
+app.get("/api/chat/:cid/messages", chatAuth, async (req, res, next) => {
+  try {
+    noStore(res);
+    const c = req.chat;
+    const after = Math.max(0, parseInt(req.query.after, 10) || 0);
+    const list = await chatMsgs.find({ cid: c._id, n: { $gt: after } }, { projection: { bin: 0 } }).sort({ n: 1 }).limit(100).toArray();
+    const open = req.query.open === "1";
+    // الزائر شاف كل الرسائل لحد after (اللي عرضها قبل كده) وآخر رسالة رجعت دلوقتي
+    const seenTo = Math.min(Math.max(after, list.length ? list[list.length - 1].n : 0), c.seq || 0);
+    if (open && (c.unV || seenTo > (c.vSeen || 0))) await chats.updateOne({ _id: c._id }, { $set: { unV: 0 }, $max: { vSeen: seenTo } });
+    res.json({ name: c.name, messages: list.map(chatMsgOut), unread: open ? 0 : c.unV || 0, adminSeen: c.aSeen || 0 });
+  } catch (e) { next(e); }
+});
+
+app.post("/api/chat/:cid/messages", chatAuth, chatFile, async (req, res, next) => {
+  try {
+    noStore(res);
+    const c = req.chat;
+    const ih = ipHash(req.ip);
+    if (!chatSendLimiter(ih)) return res.status(429).json({ error: "بعتّ رسائل كتير، استنى شوية" });
+    if ((c.seq || 0) >= chat.LIMITS.maxMsgsPerChat) return res.status(400).json({ error: "المحادثة وصلت للحد الأقصى من الرسائل" });
+    const built = chat.buildMessage({ text: req.body?.text, file: req.file, dur: req.body?.dur });
+    if (built.error) return res.status(400).json({ error: built.error });
+    if (built.bin && !chatFileLimiter(ih)) return res.status(429).json({ error: "رفعت ملفات كتير، جرّب بعد ساعة" });
+    const m = await chatSave(c, "v", built);
+    res.status(201).json({ ok: true, message: chatMsgOut(m) });
+  } catch (e) { next(e); }
+});
+
+// ملف الرسالة (صورة أو صوت): الرابط موقّع، وبندعم Range عشان Safari
+app.get("/api/chat/file/:mid", async (req, res, next) => {
+  try {
+    const mid = req.params.mid;
+    if (!ObjectId.isValid(mid) || !safeEq(String(req.query.t || ""), fileTok(mid))) return res.status(404).end();
+    const m = await chatMsgs.findOne({ _id: new ObjectId(mid) }, { projection: { bin: 1, mime: 1 } });
+    if (!m?.bin) return res.status(404).end();
+    const buf = Buffer.from(m.bin.buffer);
+    res.setHeader("Content-Type", m.mime || "application/octet-stream");
+    res.setHeader("Accept-Ranges", "bytes");
+    res.setHeader("Cache-Control", "private, max-age=86400");
+    res.setHeader("Content-Disposition", "inline");
+    const rg = chat.parseRange(req.headers.range, buf.length);
+    if (rg?.bad) { res.setHeader("Content-Range", `bytes */${buf.length}`); return res.status(416).end(); }
+    if (rg) {
+      res.status(206).setHeader("Content-Range", `bytes ${rg.start}-${rg.end}/${buf.length}`);
+      res.setHeader("Content-Length", rg.end - rg.start + 1);
+      return res.end(buf.subarray(rg.start, rg.end + 1));
+    }
+    res.setHeader("Content-Length", buf.length);
+    res.end(buf);
+  } catch (e) { next(e); }
+});
+
+/* ----- جهة المدير ----- */
+const adminChatId = (req, res) => {
+  if (!ObjectId.isValid(req.params.id)) { res.status(400).json({ error: "معرّف غير صالح" }); return null; }
+  return new ObjectId(req.params.id);
+};
+
+app.get("/api/admin/chats/unread", requireAdmin, async (req, res, next) => {
+  try {
+    noStore(res);
+    const r = await chats.aggregate([{ $group: { _id: null, unread: { $sum: "$unA" }, chats: { $sum: { $cond: [{ $gt: ["$unA", 0] }, 1, 0] } } } }]).toArray();
+    res.json({ unread: r[0]?.unread || 0, chats: r[0]?.chats || 0 });
+  } catch (e) { next(e); }
+});
+
+app.get("/api/admin/chats", requireAdmin, async (req, res, next) => {
+  try {
+    noStore(res);
+    const list = await chats.find({ seq: { $gt: 0 } }, { projection: { sh: 0, ih: 0 } }).sort({ last: -1 }).limit(200).toArray();
+    res.json({
+      unread: list.reduce((a, c) => a + (c.unA || 0), 0),
+      items: list.map((c) => ({ id: String(c._id), name: c.name, at: c.at, last: c.last, lastText: c.lastText || "", lastFrom: c.lastFrom || "", unread: c.unA || 0, total: c.seq || 0 })),
+    });
+  } catch (e) { next(e); }
+});
+
+app.get("/api/admin/chats/:id/messages", requireAdmin, async (req, res, next) => {
+  try {
+    noStore(res);
+    const _id = adminChatId(req, res);
+    if (!_id) return;
+    const c = await chats.findOne({ _id }, { projection: { sh: 0, ih: 0 } });
+    if (!c) return res.status(404).json({ error: "المحادثة مش موجودة", gone: true });
+    const after = Math.max(0, parseInt(req.query.after, 10) || 0);
+    const list = await chatMsgs.find({ cid: _id, n: { $gt: after } }, { projection: { bin: 0 } }).sort({ n: 1 }).limit(200).toArray();
+    const seenTo = Math.min(Math.max(after, list.length ? list[list.length - 1].n : 0), c.seq || 0);
+    if (req.query.open === "1" && (c.unA || seenTo > (c.aSeen || 0))) await chats.updateOne({ _id }, { $set: { unA: 0 }, $max: { aSeen: seenTo } });
+    res.json({ id: String(_id), name: c.name, at: c.at, messages: list.map(chatMsgOut), visitorSeen: c.vSeen || 0 });
+  } catch (e) { next(e); }
+});
+
+app.post("/api/admin/chats/:id/messages", requireAdmin, chatFile, async (req, res, next) => {
+  try {
+    noStore(res);
+    const _id = adminChatId(req, res);
+    if (!_id) return;
+    const c = await chats.findOne({ _id }, { projection: { seq: 1 } });
+    if (!c) return res.status(404).json({ error: "المحادثة مش موجودة (يمكن اتحذفت)", gone: true });
+    if ((c.seq || 0) >= chat.LIMITS.maxMsgsPerChat) return res.status(400).json({ error: "المحادثة وصلت للحد الأقصى من الرسائل" });
+    const built = chat.buildMessage({ text: req.body?.text, file: req.file, dur: req.body?.dur });
+    if (built.error) return res.status(400).json({ error: built.error });
+    const m = await chatSave(c, "a", built);
+    res.status(201).json({ ok: true, message: chatMsgOut(m) });
+  } catch (e) { next(e); }
+});
+
+app.delete("/api/admin/chats/:id", requireAdmin, async (req, res, next) => {
+  try {
+    const _id = adminChatId(req, res);
+    if (!_id) return;
+    await chatMsgs.deleteMany({ cid: _id });
+    const r = await chats.deleteOne({ _id });
+    if (!r.deletedCount) return res.status(404).json({ error: "المحادثة مش موجودة" });
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
 
 /* ---------- الملفات الثابتة ---------- */
 // no-cache: المتصفح يتأكد من النسخة الجديدة في كل مرة (بيستخدم ETag فمفيش تحميل زيادة لو مفيش تغيير)

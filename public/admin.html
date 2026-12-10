@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;700&display=swap">
 <link rel="stylesheet" href="/style.css?v=8">
 <link rel="stylesheet" href="/admin.css?v=9">
+<link rel="stylesheet" href="/chat.css?v=1">
 <script src="/theme.js?v=2"></script>
 </head>
 <body class="adm">
@@ -90,6 +91,10 @@
       <button class="a-tab" type="button" role="tab" data-tab="reports" aria-selected="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h12l-2.5 4.5L17 13H5"/></svg>
         <span>البلاغات</span><i class="a-badge" id="rpBadge" hidden></i>
+      </button>
+      <button class="a-tab" type="button" role="tab" data-tab="messages" aria-selected="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 01-11.6 7.1L4 20.5l1.5-4.6A8 8 0 1121 12z"/></svg>
+        <span>الرسائل</span><i class="a-badge" id="mgBadge" hidden></i>
       </button>
       <button class="a-tab" type="button" role="tab" data-tab="settings" aria-selected="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg>
@@ -382,6 +387,37 @@
       </div>
     </section>
 
+    <!-- ========== الرسائل: محادثات الزوار (نص / صور / رسائل صوتية) ========== -->
+    <section class="a-panel" id="p-messages" role="tabpanel" hidden>
+      <div class="a-card">
+        <div class="a-head">
+          <div><h2>الرسائل</h2><span class="summary" id="mgSub"></span></div>
+          <div class="a-head-act">
+            <button class="btn ghost small" id="mgRefresh" type="button">تحديث</button>
+          </div>
+        </div>
+        <p class="lead">الزوار بيضغطوا على «الرسائل» في الموقع، يكتبوا اسمهم ويراسلوك. اختار محادثة وردّ بنص أو صورة أو رسالة صوتية. بتتحدّث لوحدها كل كام ثانية، والمحادثة بتتمسح تلقائيًا بعد 90 يوم من آخر نشاط.</p>
+        <div class="mg" id="mg">
+          <aside class="mg-side" aria-label="المحادثات">
+            <div class="mg-rows" id="mgRows"></div>
+            <div class="mg-empty" id="mgNone" hidden>مفيش رسائل لسه. أول ما زائر يراسلك هتظهر هنا.</div>
+          </aside>
+          <section class="mg-main" aria-label="المحادثة">
+            <div class="mg-empty" id="mgPick">اختار محادثة من القائمة عشان تقرأها وترد.</div>
+            <div class="mg-chat" id="mgChat" hidden>
+              <div class="mg-main-head">
+                <button class="btn ghost small mg-back" id="mgBack" type="button">رجوع</button>
+                <b id="mgName"></b>
+                <button class="btn danger small" id="mgDel" type="button">حذف المحادثة</button>
+              </div>
+              <div class="chat-list" id="mgList" role="log" aria-live="polite"></div>
+              <div id="mgComposer"></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
     <!-- ========== الإعدادات: الأمان والسيو والإعلان ========== -->
     <section class="a-panel" id="p-settings" role="tabpanel" hidden>
       <div class="a-card a-maint-card" id="maintCard">
@@ -544,6 +580,8 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <script src="/lightbox.js?v=1"></script>
-<script src="/admin.js?v=9"></script>
+<script src="/admin.js?v=10"></script>
+<script src="/chat-core.js?v=1"></script>
+<script src="/admin-chat.js?v=1"></script>
 </body>
 </html>

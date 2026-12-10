@@ -63,7 +63,7 @@ $("cfNo").addEventListener("click", () => $("confirmDlg").close("no"));
 });
 
 /* ---------- الدخول والتبويبات ---------- */
-const TABS = ["overview", "phones", "upload", "storage", "site", "reports", "settings"];
+const TABS = ["overview", "phones", "upload", "storage", "site", "reports", "messages", "settings"];
 function showTab(name, keepScroll) {
   if (!TABS.includes(name)) name = "overview";
   TABS.forEach((t) => {
@@ -77,6 +77,8 @@ function showTab(name, keepScroll) {
   if (name === "storage") loadStorage();
   if (name === "settings") loadSettings();
   if (name === "reports") loadReports();
+  if (name === "messages") { if (typeof loadChats === "function") loadChats(); }
+  else if (typeof chatsLeave === "function") chatsLeave();
   if (!keepScroll) window.scrollTo({ top: 0, behavior: "smooth" });
 }
 $("tabs").addEventListener("click", (e) => {
@@ -95,6 +97,7 @@ function showApp() {
   loadPhones();
   loadMaint();
   loadReports();
+  if (typeof chatBadge === "function") chatBadge();
 }
 $("login").addEventListener("click", async () => {
   $("login").disabled = true;
