@@ -39,17 +39,19 @@
     if (!app || app.hidden) { btn.hidden = true; base = null; setTitle(0); return; }
     btn.hidden = false;
     api("/api/admin/notify").then(function (r) {
-      setTitle((r.unread || 0) + (r.reports || 0));
+      setTitle((r.unread || 0) + (r.reports || 0) + (r.community || 0));
+      var cb = document.getElementById("cmBadge"); if (cb) { cb.textContent = r.community > 99 ? "99+" : String(r.community || 0); cb.hidden = !r.community; }
       if (base && on) {
-        var m = r.unread - base.unread, p = r.reports - base.reports;
-        if (m > 0 || p > 0) {
+        var m = r.unread - base.unread, p = r.reports - base.reports, c = (r.community || 0) - base.community;
+        if (m > 0 || p > 0 || c > 0) {
           beep();
           // تنبيه الرسائل جوه الصفحة موجود أصلًا في تبويب الرسائل، فهنا بنضيف إشعار المتصفح بس لما الصفحة تكون في الخلفية
           if (m > 0 && document.hidden) sysNotify("رسالة جديدة", "وصلتك " + m + " رسالة جديدة من الزوار", "messages");
+          if (c > 0) { if (!document.hidden) toast("فيه محتوى جديد في المجتمع محتاج مراجعة"); else sysNotify("مجتمع التجارب", c + " عنصر جديد محتاج مراجعة", "community"); }
           if (p > 0) { if (!document.hidden) toast("بلاغ جديد على موبايل"); else sysNotify("بلاغ جديد", p + " بلاغ جديد محتاج مراجعة", "reports"); }
         }
       }
-      base = { unread: r.unread || 0, reports: r.reports || 0 };
+      base = { unread: r.unread || 0, reports: r.reports || 0, community: r.community || 0 };
     }).catch(function () { /* api() بيعرض شاشة الدخول لو الجلسة انتهت */ });
   }
 

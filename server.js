@@ -16,6 +16,8 @@ const { validateReport, createLimiter, REASONS } = require("./lib/reports");
 const bulk = require("./lib/bulk");
 const analytics = require("./lib/analytics");
 const chat = require("./lib/chat");
+const communityRoutes = require("./lib/communityRoutes");
+const marketRoutes = require("./lib/marketRoutes");
 
 const {
   MONGODB_URI,
@@ -247,6 +249,9 @@ function getDb() {
         chats.createIndex({ last: 1 }, { expireAfterSeconds: 90 * 86400, name: "chat_ttl" }),
         chatMsgs.createIndex({ cid: 1, n: 1 }),
         chatMsgs.createIndex({ at: 1 }, { expireAfterSeconds: 90 * 86400, name: "chatmsg_ttl" }),
+        // مجتمع التجارب + مركز السوق (كل فهرس بيتعمل لوحده ومعالج الخطأ جواه)
+        communityRoutes.ensureIndexes(db),
+        marketRoutes.ensureIndexes(db),
       ]).catch((e) => console.error("createIndex:", e.message));
     })().catch((e) => { dbReady = null; throw e; });
   }
@@ -337,7 +342,7 @@ app.get("/api/phones", async (req, res, next) => {
         .toArray();
       const m = await meta.findOne({ _id: "lastUpload" });
       // درجة المعالج بتتحسب وقت العرض من جدول lib/chipsets.js، فتعديل الجدول يظهر من غير إعادة رفع
-      apiPhones = { at: Date.now(), body: { updatedAt: m?.at || null, phones: list.map((p) => ({ ...p, cpuScore: chipScore(p.cpu) })) } };
+      apiPhones = { at: Date.now(), body: { updatedAt: m?.at || null, phones: list.map((p) => ({ ...p, cpuScore: chipScore(p.cpu), slug: seo.phoneSlug(p) })) } };
     }
     res.setHeader("Cache-Control", "public, max-age=30, s-maxage=60, stale-while-revalidate=300");
     res.json(apiPhones.body);
@@ -434,6 +439,7 @@ app.put("/api/admin/phones/:id", requireAdmin, async (req, res, next) => {
     catch (e) { if (e && e.code === 11000) return res.status(409).json(dup); throw e; }
     // سجل الأسعار: نسجّل التغيير، ولو الاسم/الرام/التخزين اتغيروا السجل بيتبع المفتاح الجديد
     if (r.set.key !== cur.key) await priceHistory.updateMany({ key: cur.key }, { $set: { key: r.set.key } }).catch(() => {});
+    if (r.set.key !== cur.key) await community.rekey(cur.key, r.set.key).catch(() => {}); // التجارب بتتبع الموبايل بعد تغيير اسمه
     if (priceMoved) await priceHistory.insertOne({ key: r.set.key, price: r.set.price, prev: cur.price, at: now, src: "edit" }).catch(() => {});
     const d = await phones.findOne({ _id });
     res.json({ ok: true, phone: { id: String(d._id), ...d, _id: undefined, key: undefined, uploadId: undefined } });
@@ -571,6 +577,15 @@ const AUDIT_LABELS = [
   ["POST", /^\/bulk-price\/undo$/, "تراجع عن آخر تعديل جماعي للأسعار"],
   ["PUT", /^\/featured$/, "تغيير «اختيار المدير» في الصفحة الرئيسية"],
   ["DELETE", /^\/chats\/[^/]+$/, "حذف محادثة من الرسائل"],
+  ["PUT", /^\/community\/experiences\/[^/]+$/, (req) => "مجتمع: " + ({ approve: "موافقة على تجربة", reject: "رفض تجربة", hide: "إخفاء تجربة", restore: "إرجاع تجربة", verify: "توثيق مالك موبايل", rejectProof: "رفض إثبات ملكية", unverify: "إلغاء توثيق" })[req.body?.action] || "تعديل تجربة"],
+  ["DELETE", /^\/community\/experiences\/[^/]+$/, "مجتمع: حذف تجربة"],
+  ["POST", /^\/community\/replies$/, "مجتمع: رد من فريق الموقع"],
+  ["PUT", /^\/community\/replies\/[^/]+$/, "مجتمع: إخفاء/إرجاع رد"],
+  ["DELETE", /^\/community\/replies\/[^/]+$/, "مجتمع: حذف رد"],
+  ["PUT", /^\/community\/reports$/, (req) => "مجتمع: معالجة بلاغ (" + ({ dismiss: "تجاهل", hide: "إخفاء", delete: "حذف", block: "حظر الكاتب" })[req.body?.action] + ")"],
+  ["PUT", /^\/community\/users\/[^/]+$/, (req) => "مجتمع: " + ({ block: "حظر حساب", unblock: "فك حظر حساب", purge: "مسح محتوى حساب" })[req.body?.action]],
+  ["PUT", /^\/community\/config$/, "مجتمع: تعديل الإعدادات"],
+  ["POST", /^\/market\/links\/check$/, "مركز السوق: فحص روابط المصدر"],
 ];
 app.use("/api/admin", (req, res, next) => {
   if (req.method === "GET") return next();
@@ -601,8 +616,10 @@ app.post("/api/track", async (req, res) => {
     if (!trackLimiter(ipHash(req.ip))) return res.status(204).end();
     const body = req.body || {};
     let byKey = null;
-    if (["cmp", "fav", "share", "alert"].includes(body.t)) byKey = new Map((await publicPhones()).list.map((p) => [keyOf(p), p]));
-    const u = analytics.eventUpdate(body, (k) => (byKey ? byKey.get(k) : null));
+    let brandOf = null;
+    if (["cmp", "fav", "share", "alert", "view"].includes(body.t)) byKey = new Map((await publicPhones()).list.map((p) => [keyOf(p), p]));
+    if (body.t === "search" && body.br) { const bs = new Map((await publicPhones()).list.map((p) => [p.brand, p.brand])); brandOf = (b) => bs.get(b) || null; }
+    const u = analytics.eventUpdate(body, (k) => (byKey ? byKey.get(k) : null), new Date(), brandOf);
     if (!u) return res.status(204).end();
     const upd = { $inc: u.inc, $setOnInsert: { at: new Date() } };
     if (Object.keys(u.set).length) upd.$set = u.set;
@@ -907,8 +924,8 @@ app.get("/api/admin/template.csv", requireAdmin, (req, res) => {
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", 'attachment; filename="phones-template.csv"');
   res.send(
-    "﻿brand,name,price,ram,storage,cpu,camera,battery,5g,chinese,url,image,date\n" +
-    "samsung,Galaxy A17 5G,19850,8,256,Exynos 1330,50,5000,1,0,https://mobilemasr.com/en/products/show/samsung-galaxy-a17-5g-ram-8-gb-256-gb-blue-new-sn002114,https://example.com/phone.jpg,2026-12-06\n"
+    "﻿brand,name,price,ram,storage,cpu,camera,battery,5g,chinese,url,image,date,screen size,refresh rate,panel\n" +
+    "samsung,Galaxy A17 5G,19850,8,256,Exynos 1330,50,5000,1,0,https://mobilemasr.com/en/products/show/samsung-galaxy-a17-5g-ram-8-gb-256-gb-blue-new-sn002114,https://example.com/phone.jpg,2026-12-06,6.7,90,Super AMOLED\n"
   );
 });
 
@@ -1074,15 +1091,22 @@ app.get("/sitemap.xml", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// مجتمع التجارب ومركز السوق: مسارات منفصلة في lib/ بتستخدم نفس الجلسة والقاعدة
+const community = communityRoutes.mount({ app, requireAdmin, getDb, ipHash, safeEq, publicPhones, keyOf, db: () => dbh });
+marketRoutes.mount({ app, requireAdmin, keyOf, chipScore, db: () => dbh });
+
 app.get("/phone/:slug", async (req, res, next) => {
   try {
     const { list } = await publicPhones();
     const p = list.find((x) => seo.phoneSlug(x) === req.params.slug);
     let pts = [];
     if (p) { try { pts = history.toPoints(await priceHistory.find({ key: keyOf(p) }, { projection: { at: 1, price: 1 } }).sort({ at: 1 }).limit(200).toArray(), p.price); } catch { /* الرسم اختياري */ } }
-    sendPage(res, p ? seo.phonePage(siteOrigin(req), p, list, pts) : seo.notFoundPage(siteOrigin(req)), p ? 200 : 404);
+    let cm = null;
+    if (p) { try { cm = await community.summary(keyOf(p)); } catch { /* التقييم اختياري في الصفحة */ } }
+    sendPage(res, p ? seo.phonePage(siteOrigin(req), p, list, pts, cm) : seo.notFoundPage(siteOrigin(req)), p ? 200 : 404);
   } catch (e) { next(e); }
 });
+app.get("/advisor", (req, res) => sendPage(res, seo.advisorPage(siteOrigin(req))));
 app.get("/brands", async (req, res, next) => {
   try {
     const { list } = await publicPhones();
@@ -1429,7 +1453,8 @@ app.get("/api/admin/notify", requireAdmin, async (req, res, next) => {
       chats.aggregate([{ $group: { _id: null, unread: { $sum: "$unA" }, chats: { $sum: { $cond: [{ $gt: ["$unA", 0] }, 1, 0] } } } }]).toArray(),
       reports.countDocuments({ status: "open" }),
     ]);
-    res.json({ unread: u[0]?.unread || 0, chats: u[0]?.chats || 0, reports: open });
+    const cm = await community.pending().catch(() => ({ pending: 0, reports: 0, proofs: 0 })); // تجارب بانتظار المراجعة + بلاغات مجتمع
+    res.json({ unread: u[0]?.unread || 0, chats: u[0]?.chats || 0, reports: open, community: cm.pending + cm.reports + cm.proofs });
   } catch (e) { next(e); }
 });
 

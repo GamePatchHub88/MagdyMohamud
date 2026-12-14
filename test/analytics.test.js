@@ -71,3 +71,23 @@ console.log("analytics tests passed");
   assert.strictEqual(s.prevUv[0], 0);
   console.log("analytics prevUv ok");
 }
+
+// ---- أحداث المركز الاستخباراتي (إضافات متوافقة مع القديم)
+const brandOf = (b) => (b === "سامسونج" ? "سامسونج" : null);
+u = eventUpdate({ t: "search", b: 18000, u: "best", n: 0, br: "سامسونج" }, null, noon, brandOf);
+const bh = phoneHash("brand|سامسونج");
+assert.deepStrictEqual(u.inc, { searches: 1, "bk.20000": 1, "us.best": 1, "bz.20000": 1, [`bn.${bh}`]: 1, [`bnz.${bh}`]: 1 });
+assert.strictEqual(u.set[`bnn.${bh}`], "سامسونج");
+assert.deepStrictEqual(eventUpdate({ t: "search", b: 18000, n: 2 }, null, noon, brandOf).inc, { searches: 1, "bk.20000": 1, "bl.20000": 1 });
+assert.deepStrictEqual(eventUpdate({ t: "search", b: 18000, n: 50, br: "<x>" }, null, noon, brandOf).inc, { searches: 1, "bk.20000": 1 }, "شركة مش معروفة بتتتجاهل");
+u = eventUpdate({ t: "view", k: key }, exists);
+assert.deepStrictEqual(u.inc, { view: 1, [`ph.${h}.view`]: 1 });
+assert.strictEqual(eventUpdate({ t: "view", k: "x|y|1|2" }, exists), null);
+u = eventUpdate({ t: "adv", b: 15000, u: "gaming", p: "battery", m: 40, nr: 3 });
+assert.deepStrictEqual(u.inc, { adv: 1, "ab.15000": 1, "au.gaming": 1, "ap.battery": 1, "apl.battery": 1, "al.15000": 1 });
+assert.deepStrictEqual(eventUpdate({ t: "adv", b: 15000, u: "<x>", p: "zzz", m: 90, nr: 5 }).inc, { adv: 1, "ab.15000": 1 });
+assert.strictEqual(eventUpdate({ t: "adv", b: "abc" }), null);
+// summarize القديم ما اتأثرش بالمشاهدات
+const sdoc = { _id: dayKey(new Date()), ph: { [h]: { view: 50, cmp: 1 } }, pn: { [h]: "x y" } };
+assert.strictEqual(summarize([sdoc], 7).phones[0].score, 3);
+console.log("analytics extension ok");

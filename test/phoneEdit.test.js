@@ -11,7 +11,7 @@ let r = validatePhoneEdit(ok, cur, T);
 assert.ok(!r.error);
 assert.strictEqual(r.set.priceDate, "2026-12-01");
 assert.strictEqual(r.set.key, "سامسونج|galaxy a17 5g|8|256");
-assert.deepStrictEqual(Object.keys(r.unset).sort(), ["battery", "image"]);
+assert.deepStrictEqual(Object.keys(r.unset).sort(), ["battery", "image", "panel", "refreshRate", "screenSize"]);
 
 // البطارية اختيارية: قيمة سليمة بتتخزّن، وقيمة برّه 1000–20000 بتترفض
 r = validatePhoneEdit({ ...ok, battery: "5000" }, cur, T);
@@ -59,3 +59,16 @@ bad({ priceDate: "7/12/2026" }, /تاريخ/);
 bad({ cpu: "x".repeat(61) }, /المعالج/);
 
 console.log("phoneEdit tests ok");
+
+// ---- حقول الشاشة
+{
+  const base = { brand: "x", name: "A1", price: 9000, ram: 4, storage: 64 };
+  let r = validatePhoneEdit({ ...base, screenSize: "6.7", refreshRate: "120", panel: "AMOLED" }, {}, "2026-12-07");
+  assert.strictEqual(r.set.screenSize, 6.7); assert.strictEqual(r.set.refreshRate, 120); assert.strictEqual(r.set.panel, "AMOLED");
+  r = validatePhoneEdit(base, { screenSize: 6.7 }, "2026-12-07");
+  assert.ok(r.unset.screenSize === "" && r.unset.refreshRate === "" && r.unset.panel === "", "الفاضي بيتشال");
+  assert.ok(validatePhoneEdit({ ...base, screenSize: "20" }, {}, "2026-12-07").error);
+  assert.ok(validatePhoneEdit({ ...base, refreshRate: "5" }, {}, "2026-12-07").error);
+  assert.ok(validatePhoneEdit({ ...base, panel: "x".repeat(31) }, {}, "2026-12-07").error);
+  console.log("phoneEdit screen ok");
+}

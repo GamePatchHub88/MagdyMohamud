@@ -164,6 +164,9 @@
     pDlg.append(head("pickTitle", "ساعدني أختار", "قولّي ميزانيتك وهتستخدمه في إيه", () => closeDlg(pDlg)).h, pBody);
     paintForm();
   }
+  function advisorLink() { // رابط للمستشار الكامل (أسئلة أكتر وتحليل أدق) تحت نموذج «ساعدني أختار» السريع
+    const a = el("a", "pick-adv", "عايز تحليل أدق؟ جرّب المستشار الذكي الكامل ←"); a.href = "/advisor"; return a;
+  }
   function chip(label, on, fn) {
     const b = el("button", "pick-chip" + (on ? " on" : ""), label); b.type = "button"; b.setAttribute("aria-pressed", String(!!on));
     b.addEventListener("click", fn); return b;
@@ -196,6 +199,7 @@
       err.hidden = true; st.budget = Math.round(b); saveSt(); paintResults();
     });
     pBody.appendChild(f);
+    pBody.appendChild(advisorLink());
   }
   function paintResults() {
     pBody.replaceChildren();
@@ -223,7 +227,7 @@
     const foot = el("div", "pick-foot");
     const again = el("button", "btn ghost", "عدّل اختياراتك"); again.type = "button"; again.addEventListener("click", paintForm);
     const all = el("a", "btn", "شوف كل النتائج"); all.href = "/?budget=" + b + "&sort=" + (use === "general" ? "best" : use === "battery" ? "best" : use) + (st.g5 ? "&g5=1" : "") + "#search";
-    foot.append(again, all); pBody.appendChild(foot);
+    foot.append(again, all); pBody.appendChild(foot); pBody.appendChild(advisorLink());
   }
   function openPicker() { if (!pDlg) buildPicker(); else paintForm(); openDlg(pDlg); const i = document.getElementById("pickBudget"); if (i && window.matchMedia("(min-width:700px)").matches) i.focus(); }
 

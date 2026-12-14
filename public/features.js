@@ -282,10 +282,11 @@
     searchT = setTimeout(() => {
       const b = Number($("budget").value);
       if (!Number.isFinite(b) || b < 1000) return;
-      const sig = b + "|" + sortKey;
+      const sig = b + "|" + sortKey + "|" + ($("brand") ? $("brand").value : "");
       if (sig === lastSearch) return;
       lastSearch = sig;
-      track("search", null, { b, u: sortKey });
+      const br = $("brand") ? $("brand").value : "";
+      track("search", null, { b, u: sortKey, n: Number.isFinite(window.__resultCount) ? window.__resultCount : undefined, br: br || undefined });
     }, 2500);
   }
   function watchSearch() {

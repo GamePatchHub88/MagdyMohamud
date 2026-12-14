@@ -187,6 +187,8 @@ function card(x, i, extra, animate, top) {
   l.append(h, el("div", "brand", x.brand));
   const chg = window.Features && Features.priceTag(x); // شارة «نزل سعره / زاد»
   if (chg) l.appendChild(chg);
+  const cb = window.CommunityBadge && CommunityBadge.el(x, pkey(x)); // تقييم المستخدمين (لو فيه تجارب)
+  if (cb) l.appendChild(cb);
   const p = el("div", "price", fmt(x.price) + " "); // الصف ده تحت الاسم، فالاسم ياخد عرض الكارت
   p.appendChild(el("small", "", "جنيه"));
   head.append(l, p);
@@ -403,6 +405,7 @@ function paintSlider() {
   const s = $("slider"), p = ((Number(s.value) - Number(s.min)) / (Number(s.max) - Number(s.min))) * 100;
   s.style.setProperty("--p", Math.min(100, Math.max(0, p)).toFixed(1) + "%");
 }
+document.addEventListener("community-ready", () => { if (typeof render === "function" && R && R.length) render(false, true); }, { once: true });
 function render(animate, keepLimit) {
   paintSlider();
   if (!keepLimit) limit = PAGE_RES;
@@ -419,6 +422,7 @@ function render(animate, keepLimit) {
   const all = (flt.fav ? R.filter((x) => ok(x) && favs.has(pkey(x))) : inBudget).slice().sort(cmp);
   const list = all.slice(0, limit);
   shownList = showStretch ? [...list, stretch] : list.slice();
+  window.__resultCount = all.length; // بيستخدمه تتبّع البحث (عدد النتائج الفعلي بعد الفلاتر)
 
   updateFloat(budget, inBudget.length);
   renderMini(inBudget);

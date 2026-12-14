@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="/admin.css?v=11">
 <link rel="stylesheet" href="/admin-theme.css?v=1">
 <link rel="stylesheet" href="/chat.css?v=2">
+<link rel="stylesheet" href="/admin-extra.css?v=1">
 <script src="/theme.js?v=2"></script>
 <script src="/admin-theme.js?v=1"></script>
 </head>
@@ -94,6 +95,14 @@
       <button class="a-tab a-sec" type="button" role="tab" data-tab="reports" aria-selected="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h12l-2.5 4.5L17 13H5"/></svg>
         <span>البلاغات</span><i class="a-badge" id="rpBadge" hidden></i>
+      </button>
+      <button class="a-tab a-sec" type="button" role="tab" data-tab="community" aria-selected="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 010 7M18 14.2c2 .7 3.5 2.6 3.5 5.8"/></svg>
+        <span>المجتمع</span><i class="a-badge" id="cmBadge" hidden></i>
+      </button>
+      <button class="a-tab a-sec" type="button" role="tab" data-tab="market" aria-selected="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18"/><path d="M6 16V10M11 16V5M16 16v-8M21 16v-4"/></svg>
+        <span>استخبارات السوق</span>
       </button>
       <button class="a-tab" type="button" role="tab" data-tab="messages" aria-selected="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 01-11.6 7.1L4 20.5l1.5-4.6A8 8 0 1121 12z"/></svg>
@@ -483,6 +492,12 @@
     </section>
 
     <!-- ========== الإعدادات: الأمان والسيو والإعلان ========== -->
+    <section class="a-panel" id="p-community" role="tabpanel" hidden>
+      <div id="cmAdmin"></div>
+    </section>
+    <section class="a-panel" id="p-market" role="tabpanel" hidden>
+      <div id="mkAdmin"></div>
+    </section>
     <section class="a-panel" id="p-settings" role="tabpanel" hidden>
       <div class="a-card a-maint-card" id="maintCard">
         <div class="a-head">
@@ -592,6 +607,9 @@
         <div class="field"><label for="fCpu">المعالج</label><input id="fCpu" type="text" dir="ltr" maxlength="60" placeholder="Snapdragon 7s Gen 4" autocomplete="off"></div>
         <div class="field"><label for="fCamera">الكاميرا الرئيسية (ميجابكسل)</label><input id="fCamera" type="number" inputmode="decimal" min="2" max="300" step="any" placeholder="50"></div>
         <div class="field"><label for="fBattery">البطارية (مللي أمبير، اختياري)</label><input id="fBattery" type="number" inputmode="numeric" min="1000" max="20000" step="50" placeholder="5000"></div>
+        <div class="field"><label for="fScreen">حجم الشاشة (بوصة، اختياري)</label><input id="fScreen" type="number" inputmode="decimal" min="3" max="10" step="0.01" placeholder="6.7"></div>
+        <div class="field"><label for="fRefresh">معدل التحديث (هرتز، اختياري)</label><input id="fRefresh" type="number" inputmode="numeric" min="30" max="240" step="1" placeholder="120"></div>
+        <div class="field"><label for="fPanel">نوع الشاشة (اختياري)</label><input id="fPanel" type="text" maxlength="30" placeholder="AMOLED" autocomplete="off"></div>
       </div>
       <div class="edit-flags">
         <label class="check"><input type="checkbox" id="fG5"><span>يدعم 5G</span></label>
@@ -645,9 +663,14 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <script src="/lightbox.js?v=1"></script>
-<script src="/admin.js?v=12"></script>
+<script src="/admin.js?v=13"></script>
 <script src="/chat-core.js?v=2"></script>
 <script src="/admin-chat.js?v=2"></script>
-<script src="/admin-notify.js?v=2"></script>
+<script src="/admin-notify.js?v=3"></script>
+<script src="/dom.js?v=1"></script>
+<script src="/cm-labels.js?v=1"></script>
+<script src="/charts.js?v=1"></script>
+<script src="/admin-community.js?v=1"></script>
+<script src="/admin-market.js?v=1"></script>
 </body>
 </html>

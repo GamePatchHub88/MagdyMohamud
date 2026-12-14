@@ -53,3 +53,7 @@ dialog.in-dlg{width:min(520px,calc(100% - 20px))}
 .pick-foot{display:flex;gap:10px;flex-wrap:wrap}.pick-foot .btn{flex:1 1 140px}
 @media(max-width:420px){.hist-stats{grid-template-columns:repeat(2,1fr)}.pick-uses{grid-template-columns:1fr 1fr}}
 @media(prefers-reduced-motion:reduce){.pick-chip,.pick-use{transition:none}}
+
+/* رابط المستشار الذكي داخل «ساعدني أختار» */
+.pick-adv{display:block;text-align:center;margin-top:12px;color:var(--accent-t);font-weight:600;text-decoration:none;padding:8px}
+.pick-adv:hover{text-decoration:underline}

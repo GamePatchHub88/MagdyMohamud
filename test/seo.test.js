@@ -50,7 +50,7 @@ assert.ok(seo.notFoundPage(S).includes("noindex"));
 // sitemap: صفحات الموبايلات والشركات والميزانيات + الرئيسية، من غير تكرار
 const sm = seo.sitemap(S, phones, "2026-12-08");
 const locs = [...sm.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]);
-assert.strictEqual(locs.length, 2 + seo.BUDGETS.length + 3 + phones.length);
+assert.strictEqual(locs.length, 3 + seo.BUDGETS.length + 3 + phones.length);
 assert.ok(locs.includes(S + "/brands"));
 assert.strictEqual(new Set(locs).size, locs.length);
 assert.ok(sm.includes("<lastmod>2026-12-08</lastmod>"));
@@ -85,3 +85,18 @@ console.log("seo tests ok");
   assert.ok(!seo.phonePage(S, phones[0], phones).includes("hist-svg"));
 }
 console.log("seo extra tests passed");
+
+// ---- قسم تجارب المستخدمين في صفحة الموبايل
+{
+  const p = { brand: "سامسونج", name: "A17", price: 10000, ram: 8, storage: 128, cpu: "x", g5: true, cn: false };
+  const h = seo.phonePage("https://x.com", p, [p], [], { n: 3, avg: 4.3, recommendPct: 80 });
+  assert.ok(/id="community"[^>]*data-key="سامسونج\|a17\|8\|128"/.test(h), "حاوية المجتمع بمفتاح الموبايل");
+  assert.ok(/community\.js/.test(h) && /community\.css/.test(h));
+  assert.ok(/"aggregateRating"/.test(h) && /"reviewCount":"3"/.test(h), "تقييم منظّم لما فيه تجارب فعلية");
+  const none = seo.phonePage("https://x.com", p, [p], [], null);
+  assert.ok(!/aggregateRating/.test(none), "من غير تجارب مفيش تقييم مخترَع");
+  assert.ok(/مفيش تجارب مستخدمين/.test(none));
+  const xss = seo.phonePage("https://x.com", { ...p, name: '"><script>alert(1)</script>' }, [p], [], null);
+  assert.ok(!/<script>alert/.test(xss), "الاسم بيتهرّب");
+  console.log("seo community ok");
+}

@@ -6,7 +6,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/parse.test.js && node test/phoneEdit.test.js && node test/seo.test.js && node test/maintenance.test.js && node test/reports.test.js && node test/bulk.test.js && node test/analytics.test.js && node test/chat.test.js"
+    "test": "node test/parse.test.js && node test/phoneEdit.test.js && node test/seo.test.js && node test/maintenance.test.js && node test/reports.test.js && node test/bulk.test.js && node test/analytics.test.js && node test/chat.test.js && node test/advisor.test.js && node test/community.test.js && node test/market.test.js && node test/linkcheck.test.js && node test/integration.test.js && node test/ui.test.js",
+    "test:integration": "TEST_MONGODB_URI=${TEST_MONGODB_URI:-mongodb://127.0.0.1:27017} node test/integration.test.js && TEST_MONGODB_URI=${TEST_MONGODB_URI:-mongodb://127.0.0.1:27017} node test/ui.test.js"
   },
   "engines": {
     "node": ">=18"

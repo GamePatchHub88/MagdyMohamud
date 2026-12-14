@@ -94,3 +94,14 @@ console.log("كل الاختبارات نجحت");
   assert.strictEqual(rows[0].battery, 5000);
   assert.ok(!("battery" in rows[1]));
 }
+
+// ---- حقول الشاشة الاختيارية
+{
+  const { toRows, parseInch, parseHz } = require("../lib/parse");
+  assert.strictEqual(parseInch("6.7 inch"), 6.7); assert.strictEqual(parseInch("٦٫٥"), 6.5); assert.ok(Number.isNaN(parseInch("60"))); assert.ok(Number.isNaN(parseInch("")));
+  assert.strictEqual(parseHz("120Hz"), 120); assert.ok(Number.isNaN(parseHz("5"))); assert.ok(Number.isNaN(parseHz("999")));
+  const r = toRows([{ brand: "x", name: "A1", price: "9000", ram: "4", storage: "64", screenSize: "6.6", refreshRate: "90 Hz", panel: "  AMOLED " }, { brand: "x", name: "A2", price: "9000", ram: "4", storage: "64", screenSize: "abc" }], "2026-12-01").rows;
+  assert.strictEqual(r[0].screenSize, 6.6); assert.strictEqual(r[0].refreshRate, 90); assert.strictEqual(r[0].panel, "AMOLED");
+  assert.ok(!("screenSize" in r[1]) && !("panel" in r[1]), "من غير قيم = مفيش حقول (ما بيمسحش القديم)");
+  console.log("parse screen fields ok");
+}

@@ -83,7 +83,7 @@ $("apSave").addEventListener("click", async () => {
 });
 
 /* ---------- الدخول والتبويبات ---------- */
-const TABS = ["overview", "phones", "upload", "storage", "site", "reports", "messages", "settings"];
+const TABS = ["overview", "phones", "upload", "storage", "site", "reports", "community", "market", "messages", "settings"];
 function showTab(name, keepScroll) {
   if (!TABS.includes(name)) name = "overview";
   TABS.forEach((t) => {
@@ -98,6 +98,8 @@ function showTab(name, keepScroll) {
   if (name === "storage") loadStorage();
   if (name === "settings") loadSettings();
   if (name === "reports") loadReports();
+  if (name === "community" && typeof cmAdminShow === "function") cmAdminShow(); // مجتمع التجارب (admin-community.js)
+  if (name === "market" && typeof marketShow === "function") marketShow(); // مركز استخبارات السوق (admin-market.js)
   if (name === "messages") { if (typeof loadChats === "function") loadChats(); }
   else if (typeof chatsLeave === "function") chatsLeave();
   if (!keepScroll) window.scrollTo({ top: 0, behavior: "smooth" });
@@ -366,7 +368,7 @@ async function loadPhones() {
 }
 
 /* ---------- نافذة الإضافة والتعديل ---------- */
-const F = { brand: "fBrand", name: "fName", price: "fPrice", ram: "fRam", storage: "fStorage", cpu: "fCpu", camera: "fCamera", battery: "fBattery", priceDate: "fDate", url: "fUrl", image: "fImage" };
+const F = { brand: "fBrand", name: "fName", price: "fPrice", ram: "fRam", storage: "fStorage", cpu: "fCpu", camera: "fCamera", battery: "fBattery", screenSize: "fScreen", refreshRate: "fRefresh", panel: "fPanel", priceDate: "fDate", url: "fUrl", image: "fImage" };
 function paintEditImg() {
   const v = $("fImage").value.trim(), img = $("fImgPrev");
   img.hidden = !isHttps(v);
@@ -433,10 +435,11 @@ function csvCell(v, isText) {
 function exportCsv() {
   const list = filtered();
   if (!list.length) { toast("مفيش موبايلات للتصدير", "bad"); return; }
-  const head = ["brand", "name", "price", "ram", "storage", "cpu", "camera", "battery", "5g", "chinese", "url", "image", "date"];
+  const head = ["brand", "name", "price", "ram", "storage", "cpu", "camera", "battery", "5g", "chinese", "url", "image", "date", "screen size", "refresh rate", "panel"];
   const lines = list.map((p) => [
     csvCell(p.brand, 1), csvCell(p.name, 1), p.price, p.ram, p.storage, csvCell(p.cpu, 1),
     Number.isFinite(p.camera) ? p.camera : "", Number.isFinite(p.battery) ? p.battery : "", p.g5 ? 1 : 0, p.cn ? 1 : 0, csvCell(p.url, 1), csvCell(p.image, 1), csvCell(p.priceDate),
+    Number.isFinite(p.screenSize) ? p.screenSize : "", Number.isFinite(p.refreshRate) ? p.refreshRate : "", csvCell(p.panel, 1),
   ].join(","));
   const blob = new Blob(["\ufeff" + head.join(",") + "\n" + lines.join("\n") + "\n"], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
@@ -1554,7 +1557,7 @@ $("anRange").addEventListener("click", async (e) => {
 });
 
 /* ---- فرص ذكية: فجوات الميزانيات + أسعار شاذة + ملخص أسبوعي للنسخ ---- */
-const TAB_LABEL = { overview: "نظرة عامة", phones: "الموبايلات", upload: "رفع الأسعار", storage: "المساحة والسرعة", site: "الموقع", reports: "البلاغات", messages: "الرسائل", settings: "الإعدادات" };
+const TAB_LABEL = { overview: "نظرة عامة", phones: "الموبايلات", upload: "رفع الأسعار", storage: "المساحة والسرعة", site: "الموقع", reports: "البلاغات", community: "المجتمع", market: "استخبارات السوق", messages: "الرسائل", settings: "الإعدادات" };
 const median = (a) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 function smartFindings() {
   const gaps = [], odd = [];
