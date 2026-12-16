@@ -20,11 +20,11 @@
 .cm-stars{color:#f5b301;letter-spacing:2px;font-size:1.1rem}
 .cm-big small{color:var(--muted)}
 .cm-dist{display:flex;flex-direction:column;gap:5px}
-.cm-dist div{display:grid;grid-template-columns:24px 1fr 34px;gap:8px;align-items:center;font-size:.82rem;color:var(--muted)}
+.cm-dist>div{display:grid;grid-template-columns:24px 1fr 34px;gap:8px;align-items:center;font-size:.82rem;color:var(--muted)}
 .cm-meter{height:8px;border-radius:6px;background:var(--line);overflow:hidden}
 .cm-meter i{display:block;height:100%;background:var(--grad);border-radius:6px}
 .cm-asp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 18px;grid-column:1/-1}
-.cm-asp div{font-size:.84rem;display:flex;flex-direction:column;gap:3px}
+.cm-asp>div{font-size:.84rem;display:flex;flex-direction:column;gap:3px}
 .cm-asp span{display:flex;justify-content:space-between}
 .cm-chips{display:flex;flex-wrap:wrap;gap:8px;grid-column:1/-1}
 .cm-chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);background:var(--surface-2);border-radius:999px;padding:4px 12px;font-size:.84rem}
@@ -104,3 +104,24 @@
 .cm-toast.show{opacity:1;transform:none}
 @media(max-width:520px){.cm-rate{grid-template-columns:1fr}.cm-stars-in{justify-content:flex-start}}
 @media(prefers-reduced-motion:reduce){.cm *,.cm-dlg *{animation:none!important;transition:none!important}}
+
+/* تحسينات الموبايل والأهداف اللمسية */
+.cm-btn{min-height:44px}
+.cm-stars-in label{min-width:34px;min-height:34px;display:grid;place-items:center}
+.cm-bar>.grp{min-width:0}
+@media(max-width:620px){
+  .cm-bar{flex-direction:column;align-items:stretch}
+  .cm-bar>.grp:first-child{display:grid;grid-template-columns:1fr}
+  .cm-bar>.grp:first-child .cm-btn{width:100%;justify-content:center}
+  .cm-bar>.grp:last-child{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .cm-bar>.grp:last-child .grp{flex-direction:column;align-items:stretch;gap:4px;font-size:.82rem;color:var(--muted)}
+  .cm select{width:100%;min-height:44px}
+  .cm-foot .cm-btn{flex:1 1 auto;justify-content:center}
+  .cm-foot .sp{display:none}
+  .cm-head{flex-wrap:wrap}
+  .cm-badges{width:100%}
+  .cm-dlg{width:calc(100vw - 16px)}
+  .cm-dlg form{padding:16px}
+  .cm-acts .cm-btn{flex:1 1 40%;justify-content:center}
+  .cm-rform{flex-direction:column;align-items:stretch}
+}

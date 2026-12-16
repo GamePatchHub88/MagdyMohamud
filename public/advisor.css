@@ -129,3 +129,27 @@
 .adv-sec>h3{margin:0;font-size:1rem}
 .adv-live{font-size:.82rem;color:var(--ok)}
 @media(prefers-reduced-motion:reduce){.adv *{animation:none!important;transition:none!important}}
+
+/* تحسينات تجاوب */
+.adv-h:focus{outline:none}
+.adv-row .adv-opt{flex:1 1 190px}
+.adv-opt{min-height:48px}
+.adv-tag.edit{min-height:36px}
+.adv-cmp{margin-top:6px}
+.adv-res+.adv-h,.adv-box>.adv-h{margin-top:10px}
+.adv-pick .adv-main h3{overflow-wrap:anywhere}
+.adv-specs bdi{unicode-bidi:isolate}
+.adv-cmp thead th a{color:inherit}
+.adv-rank button{min-width:44px;min-height:44px}
+@media(max-width:560px){
+  .adv-card{padding:16px}
+  .adv-steps{overflow:visible;gap:4px}
+  .adv-steps li:not(.on) button span{display:none}
+  .adv-steps li:not(.on){flex:0 0 auto}
+  .adv-steps li.on{flex:1 1 auto}
+  .adv-steps button{padding:8px;justify-content:center}
+  .adv-nav .btn{flex:1 1 40%}
+  .adv-weights{gap:4px}
+  .adv-pick{padding:14px;gap:12px}
+  .adv-act .btn{flex:1 1 auto;text-align:center}
+}

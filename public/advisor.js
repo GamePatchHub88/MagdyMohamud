@@ -159,7 +159,7 @@
     body.append(heading, sec, nav);
     sync();
     const tabs = h("ol", { class: "adv-steps", "aria-label": "خطوات المستشار" }, STEPS.map((s, i) => h("li", { class: i === S.step ? "on" : i < S.step ? "done" : "" },
-      h("button", { type: "button", "aria-current": i === S.step ? "step" : null, disabled: i > 0 && !budgetOk(), onclick: () => { S.step = i; render(); } }, h("b", { text: i < S.step ? "✓" : String(i + 1) }), s.t))));
+      h("button", { type: "button", "aria-current": i === S.step ? "step" : null, disabled: i > 0 && !budgetOk(), onclick: () => { S.step = i; render(); } }, h("b", { text: i < S.step ? "✓" : String(i + 1) }), h("span", { text: s.t })))));
     clear(root).append(
       h("div", { class: "adv-card" }, h("h1", { class: "adv-h", text: "المستشار الذكي" }), h("p", { class: "adv-sub", text: "جاوب على كام سؤال، وهنقيّم موبايلات الموقع حسب احتياجك ونطلعلك أنسب الترشيحات بنسبة توافق وأسباب واضحة." }),
         tabs, h("div", { class: "adv-bar", role: "progressbar", "aria-valuemin": 1, "aria-valuemax": STEPS.length, "aria-valuenow": S.step + 1 }, h("i", { style: { width: ((S.step + 1) / STEPS.length) * 100 + "%" } }))),
@@ -169,7 +169,8 @@
 
   /* ---------- النتائج ---------- */
   const stars = window.H.stars;
-  const specLine = (p) => [`${p.ram} جيجا رام`, `${fmt(p.storage)} جيجا تخزين`, p.cpu || "المعالج غير مسجّل", Number.isFinite(p.battery) ? `${fmt(p.battery)} مللي أمبير` : null, p.g5 ? "5G" : "4G/غير محدد"].filter(Boolean).join(" · ");
+  // الأسماء اللاتينية (المعالج) جوّه <bdi> عشان ما تلخبطش ترتيب الجملة العربية
+  const specLine = (p) => [`${p.ram} جيجا رام`, `${fmt(p.storage)} جيجا تخزين`, p.cpu ? h("bdi", { text: p.cpu }) : "المعالج غير مسجّل", Number.isFinite(p.battery) ? `${fmt(p.battery)} مللي أمبير` : null, h("bdi", { text: p.g5 ? "5G" : "4G/غير محدد" })].filter(Boolean).flatMap((x, i) => (i ? [" · ", x] : [x]));
   const screenTxt = (p) => (Number.isFinite(p.refreshRate) || p.panel || Number.isFinite(p.screenSize)) ? [Number.isFinite(p.screenSize) ? p.screenSize + "\"" : null, p.panel, Number.isFinite(p.refreshRate) ? p.refreshRate + "Hz" : null].filter(Boolean).join(" ") : "غير مسجّلة";
 
   function pickCard(r, i) {
@@ -183,7 +184,7 @@
       h("div", { class: "adv-main" },
         h("h3", null, p.name, h("small", { text: p.brand + (r.variants ? ` · متاح بـ ${r.variants} سعة تانية` : "") })),
         h("div", { class: "adv-price" }, fmt(p.price), " ", h("small", { text: "جنيه" })),
-        h("div", { class: "adv-specs", text: specLine(p) }),
+        h("div", { class: "adv-specs" }, specLine(p)),
         h("div", { class: "adv-crit" }, A.CRITERIA.map((k) => { const x = r.criteria[k]; return h("div", null, `${A.CRIT_LABEL[k]} (وزن ${x.weight}%)`, x.score === null ? h("div", null, h("i", { class: "na", text: "غير مسجّل" })) : h("div", { class: "b", role: "img", "aria-label": `${x.score}%` }, h("i", { style: { width: x.score + "%" } }))); })),
         c ? h("div", { class: "adv-comm" }, h("span", { class: "adv-stars", "aria-hidden": "true", text: stars(c.avg) }), ` ${c.avg} من 5 · ${fmt(c.n)} تجربة مستخدمين` + (c.rec !== null ? ` · ${Math.round(c.rec * 100)}% بينصحوا` : ""), " · ", h("a", { href: `/phone/${p.slug}#community`, text: "اقرأ التجارب" })) : null,
         h("div", { class: "adv-lists" },

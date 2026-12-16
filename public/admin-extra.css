@@ -114,3 +114,24 @@
 .xa-chart{min-height:40px}
 @media(max-width:560px){.ch-row{grid-template-columns:1fr 56px}.ch-row .ch-bw{grid-column:1/-1;order:3}.mk-exp{margin-inline-start:0}}
 @media(prefers-reduced-motion:reduce){.xa-spin{animation:none}}
+
+/* تحسينات تجاوب لوحة المدير */
+.ch-lg{min-height:36px;padding:6px 14px}
+.ch-tbl summary{min-height:36px;display:flex;align-items:center}
+.xa-tab{min-height:44px}
+@media(max-width:620px){
+  .xa-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;overflow:visible;border-bottom:0}
+  .xa-tab{border:1px solid var(--line);border-radius:10px;padding:8px 6px;font-size:.82rem;text-align:center;line-height:1.3}
+  .xa-tab[aria-selected=true]{border-color:var(--accent-t)}
+  .xa-filters,.mk-bar,.mk-th{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .xa-filters>label,.mk-bar>label,.mk-th>label{flex-direction:column;align-items:stretch;gap:4px;font-size:.82rem;color:var(--muted)}
+  .xa-filters select,.mk-bar select,.mk-bar input,.mk-th input,.xa-filters input[type=search]{width:100%;min-height:44px}
+  .xa-filters input[type=search],.mk-exp,.mk-bar>.btn,.mk-th>.summary{grid-column:1/-1}
+  .mk-exp{display:grid;grid-template-columns:1fr 1fr;margin:0}
+  .mk-exp .btn{grid-column:1/-1}
+  .xa-kpis,.mk-kpis{grid-template-columns:1fr 1fr}
+  .xa-acts .btn{flex:1 1 40%}
+  .xa-pager{flex-wrap:wrap}
+  .mk-recs{grid-template-columns:1fr}
+  .xa-dlg{width:calc(100vw - 16px)}
+}
